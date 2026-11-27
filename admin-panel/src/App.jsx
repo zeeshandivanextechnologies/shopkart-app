@@ -118,6 +118,27 @@ import DeliveryReports from './pages/reports/DeliveryReports';
 import PaymentReports from './pages/reports/PaymentReports';
 import InventoryReports from './pages/reports/InventoryReports';
 
+// Extra Advanced Features (96 to 114)
+import MembershipPlans from './pages/advanced/MembershipPlans';
+import SubscriptionPlans from './pages/advanced/SubscriptionPlans';
+import CompareProducts from './pages/advanced/CompareProducts';
+import ProductQA from './pages/advanced/ProductQA';
+import GiftCards from './pages/advanced/GiftCards';
+import ReferAndEarn from './pages/advanced/ReferAndEarn';
+import RewardPoints from './pages/advanced/RewardPoints';
+import SpinAndWin from './pages/advanced/SpinAndWin';
+import ScratchCards from './pages/advanced/ScratchCards';
+import StoreLocator from './pages/advanced/StoreLocator';
+import RecentlyViewed from './pages/advanced/RecentlyViewed';
+import PersonalizedRecommendations from './pages/advanced/PersonalizedRecommendations';
+import LiveShopping from './pages/advanced/LiveShopping';
+import AIShoppingAssistant from './pages/advanced/AIShoppingAssistant';
+import PriceDropAlerts from './pages/advanced/PriceDropAlerts';
+import BackInStockAlerts from './pages/advanced/BackInStockAlerts';
+import MultiLanguageSelection from './pages/advanced/MultiLanguageSelection';
+import MultiCurrencySelection from './pages/advanced/MultiCurrencySelection';
+import WholesaleShopping from './pages/advanced/WholesaleShopping';
+
 // Analytics Views
 import SalesAnalytics from './pages/analytics/SalesAnalytics';
 import RevenueAnalytics from './pages/analytics/RevenueAnalytics';
@@ -256,6 +277,27 @@ export const App = () => {
         <Route path="/analytics/orders" element={<MainLayout><OrderAnalytics /></MainLayout>} />
         <Route path="/analytics/customers" element={<MainLayout><CustomerAnalytics /></MainLayout>} />
         <Route path="/analytics/products" element={<MainLayout><ProductAnalytics /></MainLayout>} />
+
+        {/* Extra Advanced Pages */}
+        <Route path="/advanced/membership" element={<MainLayout><MembershipPlans /></MainLayout>} />
+        <Route path="/advanced/subscriptions" element={<MainLayout><SubscriptionPlans /></MainLayout>} />
+        <Route path="/advanced/compare" element={<MainLayout><CompareProducts /></MainLayout>} />
+        <Route path="/advanced/product-qa" element={<MainLayout><ProductQA /></MainLayout>} />
+        <Route path="/advanced/gift-cards" element={<MainLayout><GiftCards /></MainLayout>} />
+        <Route path="/advanced/refer-earn" element={<MainLayout><ReferAndEarn /></MainLayout>} />
+        <Route path="/advanced/rewards" element={<MainLayout><RewardPoints /></MainLayout>} />
+        <Route path="/advanced/spin-win" element={<MainLayout><SpinAndWin /></MainLayout>} />
+        <Route path="/advanced/scratch-cards" element={<MainLayout><ScratchCards /></MainLayout>} />
+        <Route path="/advanced/store-locator" element={<MainLayout><StoreLocator /></MainLayout>} />
+        <Route path="/advanced/recently-viewed" element={<MainLayout><RecentlyViewed /></MainLayout>} />
+        <Route path="/advanced/recommendations" element={<MainLayout><PersonalizedRecommendations /></MainLayout>} />
+        <Route path="/advanced/live-shopping" element={<MainLayout><LiveShopping /></MainLayout>} />
+        <Route path="/advanced/ai-assistant" element={<MainLayout><AIShoppingAssistant /></MainLayout>} />
+        <Route path="/advanced/price-drop-alerts" element={<MainLayout><PriceDropAlerts /></MainLayout>} />
+        <Route path="/advanced/back-in-stock" element={<MainLayout><BackInStockAlerts /></MainLayout>} />
+        <Route path="/advanced/languages" element={<MainLayout><MultiLanguageSelection /></MainLayout>} />
+        <Route path="/advanced/currencies" element={<MainLayout><MultiCurrencySelection /></MainLayout>} />
+        <Route path="/advanced/wholesale" element={<MainLayout><WholesaleShopping /></MainLayout>} />
 
         {/* Default Redirect to Dashboard */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
