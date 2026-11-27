@@ -3,7 +3,7 @@
 
 import { Platform } from 'react-native';
 
-const DEV_MACHINE_IP = '192.168.1.2';
+const DEV_MACHINE_IP = '192.168.1.8';
 const BASE_URL =
   Platform.OS === 'android'
     ? `http://${DEV_MACHINE_IP}:5000/api`
