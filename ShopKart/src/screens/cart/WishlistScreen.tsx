@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../../context/CartContext';
 import { Product } from '../../data/productsData';
+import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING } from '../../constants/theme';
 
 interface WishlistScreenProps {
@@ -26,6 +27,7 @@ export const WishlistScreen: React.FC<WishlistScreenProps> = ({
   onOpenCart,
 }) => {
   const { wishlist, toggleWishlist, addToCart, totalItemsCount } = useCart();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<TabMode>('all');
 
   // Filter based on tab
@@ -38,8 +40,8 @@ export const WishlistScreen: React.FC<WishlistScreenProps> = ({
       {/* Top Header */}
       <View style={styles.topBar}>
         <View>
-          <Text style={styles.headerTitle}>Wishlist & Favorites</Text>
-          <Text style={styles.headerSub}>{wishlist.length} Saved Items</Text>
+          <Text style={styles.headerTitle}>{t('myWishlist') || 'Wishlist & Favorites'}</Text>
+          <Text style={styles.headerSub}>{wishlist.length} {t('savedItems') || 'Saved Items'}</Text>
         </View>
 
         <TouchableOpacity style={styles.cartBtn} onPress={onOpenCart}>

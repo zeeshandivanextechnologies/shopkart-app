@@ -6,10 +6,12 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 
 interface ResetPasswordScreenProps {
   email: string;
@@ -26,22 +28,75 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handleUpdatePassword = () => {
+  // Strong Password Strength Calculator
+  const getPasswordStrength = (pass: string) => {
+    if (!pass) return { score: 0, label: '', color: '#E0E0E0' };
+    let score = 0;
+    if (pass.length >= 8) score += 1;
+    if (/[A-Z]/.test(pass)) score += 1;
+    if (/[0-9]/.test(pass)) score += 1;
+    if (/[^A-Za-z0-9]/.test(pass)) score += 1;
+
+    switch (score) {
+      case 1:
+        return { score: 1, label: 'Weak', color: '#EF4444' };
+      case 2:
+        return { score: 2, label: 'Fair', color: '#F59E0B' };
+      case 3:
+        return { score: 3, label: 'Good', color: '#3B82F6' };
+      case 4:
+        return { score: 4, label: 'Strong', color: '#10B981' };
+      default:
+        return { score: 0, label: 'Too short', color: '#EF4444' };
+    }
+  };
+
+  const strength = getPasswordStrength(newPassword);
+
+  const handleUpdatePassword = async () => {
     if (!otp.trim()) {
-      Alert.alert('Required OTP', 'Please enter the 4-digit code sent to your email.');
+      showToast('⚠️ Please enter the 4-digit OTP code sent to your email');
       return;
     }
-    if (!newPassword || newPassword.length < 6) {
-      Alert.alert('Weak Password', 'New password must be at least 6 characters.');
+    if (newPassword.length < 8) {
+      showToast('⚠️ Password must be at least 8 characters long');
+      return;
+    }
+    if (!/[A-Z]/.test(newPassword)) {
+      showToast('⚠️ Password must contain at least 1 uppercase letter (A-Z)');
+      return;
+    }
+    if (!/[0-9]/.test(newPassword)) {
+      showToast('⚠️ Password must contain at least 1 number (0-9)');
+      return;
+    }
+    if (!/[^A-Za-z0-9]/.test(newPassword)) {
+      showToast('⚠️ Password must contain at least 1 special character (@, #, $, etc.)');
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Mismatch', 'Confirm password does not match.');
+      showToast('⚠️ Confirm password does not match');
       return;
     }
-    Alert.alert('Password Changed! 🎉', 'Your password has been successfully updated. You can now login with your new credentials.');
-    onResetSuccess();
+
+    setLoading(true);
+    try {
+      const res = await apiClient.resetPassword(email.trim(), newPassword, otp.trim());
+      setLoading(false);
+
+      if (res.success) {
+        showToast('🎉 Password Changed! Please sign in with new password', 'long');
+        onResetSuccess();
+      } else {
+        showToast(res.message || '⚠️ Failed to update password', 'long');
+      }
+    } catch (err: any) {
+      setLoading(false);
+      showToast(err?.message || '⚠️ Server connection error');
+    }
   };
 
   return (
@@ -74,18 +129,25 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
                 value={otp}
                 onChangeText={setOtp}
                 keyboardType="numeric"
-                maxLength={6}
+                maxLength={4}
                 style={[styles.input, { letterSpacing: 4, fontWeight: 'bold' }]}
               />
             </View>
           </View>
 
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>New Password</Text>
+            <View style={styles.passwordHeaderRow}>
+              <Text style={styles.label}>New Password</Text>
+              {newPassword.length > 0 ? (
+                <Text style={[styles.strengthBadge, { color: strength.color }]}>
+                  {strength.label}
+                </Text>
+              ) : null}
+            </View>
             <View style={styles.inputBox}>
               <Ionicons name="lock-closed-outline" size={20} color={COLORS.textSecondary} style={{ marginRight: 8 }} />
               <TextInput
-                placeholder="Min 6 characters"
+                placeholder="Min 8 characters (A-Z, 0-9, @#)"
                 value={newPassword}
                 onChangeText={setNewPassword}
                 secureTextEntry={!showPassword}
@@ -99,6 +161,21 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
                 />
               </TouchableOpacity>
             </View>
+
+            {/* Strength Bar */}
+            {newPassword.length > 0 ? (
+              <View style={styles.strengthBarTrack}>
+                <View
+                  style={[
+                    styles.strengthBarFill,
+                    {
+                      width: `${(strength.score / 4) * 100}%`,
+                      backgroundColor: strength.color,
+                    },
+                  ]}
+                />
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.inputContainer}>
@@ -109,14 +186,30 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
                 placeholder="Re-type new password"
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
-                secureTextEntry={!showPassword}
+                secureTextEntry={!showConfirmPassword}
                 style={styles.input}
               />
+              <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+                <Ionicons
+                  name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={COLORS.textSecondary}
+                />
+              </TouchableOpacity>
             </View>
           </View>
 
-          <TouchableOpacity style={styles.primaryBtn} onPress={handleUpdatePassword}>
-            <Text style={styles.primaryBtnText}>Update Password</Text>
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={handleUpdatePassword}
+            disabled={loading}
+            activeOpacity={0.85}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+            ) : null}
+            <Text style={styles.primaryBtnText}>
+              {loading ? 'Updating Password...' : 'Update Password ➔'}
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -165,6 +258,24 @@ const styles = StyleSheet.create({
   },
   inputContainer: {},
   label: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 6 },
+  passwordHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  strengthBadge: { fontSize: 11, fontWeight: 'bold' },
+  strengthBarTrack: {
+    height: 4,
+    backgroundColor: '#E5E7EB',
+    borderRadius: 2,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  strengthBarFill: {
+    height: '100%',
+    borderRadius: 2,
+  },
   inputBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -177,11 +288,14 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontSize: 14, color: COLORS.text },
   primaryBtn: {
+    flexDirection: 'row',
     backgroundColor: COLORS.primary,
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 6,
+    elevation: 2,
   },
   primaryBtnText: { color: '#ffffff', fontWeight: 'bold', fontSize: 15 },
 });

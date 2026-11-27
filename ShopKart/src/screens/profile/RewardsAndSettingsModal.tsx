@@ -9,13 +9,17 @@ import {
   ScrollView,
   Share,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 
 interface RewardsReferralModalProps {
   visible: boolean;
   type: 'rewards' | 'referral' | 'reviews' | 'security' | 'delete';
+  userEmail?: string;
   onClose: () => void;
   onConfirmDelete?: () => void;
 }
@@ -23,6 +27,7 @@ interface RewardsReferralModalProps {
 export const RewardsAndSettingsModal: React.FC<RewardsReferralModalProps> = ({
   visible,
   type,
+  userEmail = '',
   onClose,
   onConfirmDelete,
 }) => {
@@ -30,6 +35,7 @@ export const RewardsAndSettingsModal: React.FC<RewardsReferralModalProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [deleteReason, setDeleteReason] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const referralCode = 'BOSS2026';
 
@@ -38,39 +44,87 @@ export const RewardsAndSettingsModal: React.FC<RewardsReferralModalProps> = ({
       await Share.share({
         message: `Join ShopKart using my referral code ${referralCode} and get ₹250 instant shopping discount on your first order!\nDownload App: https://shopkart.app/invite/${referralCode}`,
       });
-    } catch (e) {
-      Alert.alert('Share Failed', 'Unable to open share sheet.');
+    } catch {
+      showToast('⚠️ Unable to open share sheet.');
     }
   };
 
-  const handleChangePassword = () => {
+  const handleChangePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert('Missing Fields', 'Please fill all password fields.');
+      showToast('⚠️ Please fill all password fields.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      showToast('⚠️ New password must be at least 6 characters long.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Mismatch', 'New Password and Confirm Password do not match.');
+      showToast('⚠️ New Password and Confirm Password do not match.');
       return;
     }
-    Alert.alert('Password Updated! 🔒', 'Your account password has been updated successfully.');
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    onClose();
+
+    if (!userEmail) {
+      showToast('⚠️ User session not found. Please log in again.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await apiClient.changePassword({
+        email: userEmail,
+        currentPassword,
+        newPassword,
+      });
+      setLoading(false);
+
+      if (res.success) {
+        showToast('🔒 Password updated successfully in PostgreSQL!', 'long');
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        onClose();
+      } else {
+        showToast(res.message || '⚠️ Failed to update password. Check current password.');
+      }
+    } catch (err: any) {
+      setLoading(false);
+      showToast(err?.message || '⚠️ Unable to connect to server');
+    }
   };
 
   const handleDeleteAccount = () => {
     Alert.alert(
       'Permanent Account Deletion',
-      'Are you sure you want to permanently delete your account? All saved addresses, orders, and wallet balance will be lost.',
+      'Are you sure you want to permanently delete your account from PostgreSQL? All saved data, addresses, and history will be wiped out.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete Forever',
           style: 'destructive',
-          onPress: () => {
-            onConfirmDelete?.();
-            onClose();
+          onPress: async () => {
+            if (!userEmail) {
+              onConfirmDelete?.();
+              onClose();
+              return;
+            }
+            setLoading(true);
+            try {
+              const res = await apiClient.deleteAccount({
+                email: userEmail,
+                reason: deleteReason.trim() || undefined,
+              });
+              setLoading(false);
+              if (res.success) {
+                showToast('🗑️ Account permanently deleted.');
+                onConfirmDelete?.();
+                onClose();
+              } else {
+                showToast(res.message || '⚠️ Failed to delete account');
+              }
+            } catch (err: any) {
+              setLoading(false);
+              showToast(err?.message || '⚠️ Server connection error');
+            }
           },
         },
       ]
@@ -227,8 +281,19 @@ export const RewardsAndSettingsModal: React.FC<RewardsReferralModalProps> = ({
                 onChangeText={setConfirmPassword}
                 secureTextEntry
               />
-              <TouchableOpacity style={styles.updatePassBtn} onPress={handleChangePassword}>
-                <Text style={styles.updatePassText}>Update Password</Text>
+              <TouchableOpacity
+                style={styles.updatePassBtn}
+                onPress={handleChangePassword}
+                disabled={loading}
+                activeOpacity={0.85}>
+                {loading ? (
+                  <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 6 }} />
+                ) : (
+                  <Ionicons name="lock-closed-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                )}
+                <Text style={styles.updatePassText}>
+                  {loading ? 'Updating Password...' : 'Update Password'}
+                </Text>
               </TouchableOpacity>
             </View>
           )}
@@ -254,9 +319,19 @@ export const RewardsAndSettingsModal: React.FC<RewardsReferralModalProps> = ({
                 multiline
               />
 
-              <TouchableOpacity style={styles.deleteConfirmBtn} onPress={handleDeleteAccount}>
-                <Ionicons name="trash" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                <Text style={styles.deleteConfirmText}>Permanently Delete My Account</Text>
+              <TouchableOpacity
+                style={styles.deleteConfirmBtn}
+                onPress={handleDeleteAccount}
+                disabled={loading}
+                activeOpacity={0.85}>
+                {loading ? (
+                  <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 6 }} />
+                ) : (
+                  <Ionicons name="trash" size={18} color="#ffffff" style={{ marginRight: 6 }} />
+                )}
+                <Text style={styles.deleteConfirmText}>
+                  {loading ? 'Deleting Account...' : 'Permanently Delete My Account'}
+                </Text>
               </TouchableOpacity>
             </View>
           )}

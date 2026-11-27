@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,18 +6,13 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient, CountryItem } from '../../services/apiClient';
 
-interface Country {
-  code: string;
-  name: string;
-  currency: string;
-  flag: string;
-}
-
-const COUNTRIES: Country[] = [
+const DEFAULT_COUNTRIES: CountryItem[] = [
   { code: 'IN', name: 'India', currency: 'INR (₹)', flag: '🇮🇳' },
   { code: 'AE', name: 'United Arab Emirates', currency: 'AED (د.إ)', flag: '🇦🇪' },
   { code: 'US', name: 'United States', currency: 'USD ($)', flag: '🇺🇸' },
@@ -29,7 +24,7 @@ const COUNTRIES: Country[] = [
 ];
 
 interface CountrySelectionScreenProps {
-  onConfirm: (country: Country) => void;
+  onConfirm: (country: CountryItem) => void;
   onBack?: () => void;
 }
 
@@ -37,15 +32,42 @@ export const CountrySelectionScreen: React.FC<CountrySelectionScreenProps> = ({
   onConfirm,
   onBack,
 }) => {
+  const [countries, setCountries] = useState<CountryItem[]>(DEFAULT_COUNTRIES);
   const [selectedCode, setSelectedCode] = useState('IN');
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  const filtered = COUNTRIES.filter((c) =>
+  useEffect(() => {
+    let isMounted = true;
+    const fetchCountries = async () => {
+      try {
+        console.log('[CountrySelectionScreen] Fetching countries from backend...');
+        const res = await apiClient.getCountries();
+        console.log('[CountrySelectionScreen] API response received, items count:', res?.data?.length);
+        if (isMounted && res.data && res.data.length > 0) {
+          setCountries(res.data);
+        }
+      } catch (err) {
+        console.warn('Failed to load countries from backend:', err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    fetchCountries();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Real-time filter across all countries by name, code or currency
+  const filtered = countries.filter((c) =>
     c.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.currency.toLowerCase().includes(search.toLowerCase())
+    c.currency.toLowerCase().includes(search.toLowerCase()) ||
+    c.code.toLowerCase().includes(search.toLowerCase())
   );
 
-  const selectedCountry = COUNTRIES.find((c) => c.code === selectedCode) || COUNTRIES[0];
+  const selectedCountry = countries.find((c) => c.code === selectedCode) || countries[0];
 
   return (
     <View style={styles.screen}>
@@ -65,42 +87,59 @@ export const CountrySelectionScreen: React.FC<CountrySelectionScreenProps> = ({
         <View style={styles.searchBox}>
           <Ionicons name="search-outline" size={18} color={COLORS.textSecondary} style={{ marginRight: 8 }} />
           <TextInput
-            placeholder="Search country or currency..."
+            placeholder="Search country, currency or code..."
             value={search}
             onChangeText={setSearch}
             style={styles.input}
+            placeholderTextColor="#999"
           />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <Ionicons name="close-circle" size={18} color="#999" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.sectionTitle}>ALL COUNTRIES & CURRENCIES</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.sectionTitle}>ALL COUNTRIES & CURRENCIES</Text>
+          {loading && <ActivityIndicator size="small" color={COLORS.primary} />}
+        </View>
+
         <View style={styles.card}>
-          {filtered.map((item, idx) => {
-            const isSelected = selectedCode === item.code;
-            return (
-              <TouchableOpacity
-                key={item.code}
-                activeOpacity={0.7}
-                onPress={() => setSelectedCode(item.code)}
-                style={[
-                  styles.countryRow,
-                  idx !== filtered.length - 1 && styles.borderBottom,
-                  isSelected && styles.countryRowActive,
-                ]}>
-                <Text style={styles.flag}>{item.flag}</Text>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.countryName}>{item.name}</Text>
-                  <Text style={styles.currency}>{item.currency}</Text>
-                </View>
-                <Ionicons
-                  name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={22}
-                  color={isSelected ? COLORS.primary : '#D0D0D0'}
-                />
-              </TouchableOpacity>
-            );
-          })}
+          {filtered.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Ionicons name="earth-outline" size={32} color="#bbb" />
+              <Text style={styles.emptyText}>No country matching "{search}"</Text>
+            </View>
+          ) : (
+            filtered.map((item, idx) => {
+              const isSelected = selectedCode === item.code;
+              return (
+                <TouchableOpacity
+                  key={item.code}
+                  activeOpacity={0.7}
+                  onPress={() => setSelectedCode(item.code)}
+                  style={[
+                    styles.countryRow,
+                    idx !== filtered.length - 1 && styles.borderBottom,
+                    isSelected && styles.countryRowActive,
+                  ]}>
+                  <Text style={styles.flag}>{item.flag}</Text>
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={styles.countryName}>{item.name}</Text>
+                    <Text style={styles.currency}>{item.currency}</Text>
+                  </View>
+                  <Ionicons
+                    name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={22}
+                    color={isSelected ? COLORS.primary : '#D0D0D0'}
+                  />
+                </TouchableOpacity>
+              );
+            })
+          )}
         </View>
       </ScrollView>
 
@@ -142,12 +181,17 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontSize: 13, color: COLORS.text },
   scroll: { padding: SPACING.lg, paddingBottom: 100 },
+  titleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
   sectionTitle: {
     fontSize: 11,
     fontWeight: 'bold',
     color: COLORS.textSecondary,
     letterSpacing: 0.8,
-    marginBottom: 8,
   },
   card: {
     backgroundColor: COLORS.surface,
@@ -171,6 +215,16 @@ const styles = StyleSheet.create({
   flag: { fontSize: 26 },
   countryName: { fontSize: 14, fontWeight: 'bold', color: COLORS.text },
   currency: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  emptyBox: {
+    padding: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 13,
+    color: '#888',
+    marginTop: 8,
+  },
   footer: {
     position: 'absolute',
     bottom: 0,

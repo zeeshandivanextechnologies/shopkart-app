@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -7,24 +7,15 @@ import {
   ScrollView,
   Image,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient, OnboardingSlide } from '../../services/apiClient';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-interface OnboardingSlide {
-  id: string;
-  step: string;
-  title: string;
-  subtitle: string;
-  image: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  color: string;
-}
-
-const SLIDES: OnboardingSlide[] = [
-  // Onboarding Screen 1
+const DEFAULT_SLIDES: OnboardingSlide[] = [
   {
     id: '1',
     step: 'STEP 1 OF 3',
@@ -34,7 +25,6 @@ const SLIDES: OnboardingSlide[] = [
     icon: 'search-outline',
     color: COLORS.primary,
   },
-  // Onboarding Screen 2
   {
     id: '2',
     step: 'STEP 2 OF 3',
@@ -44,13 +34,12 @@ const SLIDES: OnboardingSlide[] = [
     icon: 'flash-outline',
     color: COLORS.secondary,
   },
-  // Onboarding Screen 3
   {
     id: '3',
     step: 'STEP 3 OF 3',
     title: '100% Safe Payments & Cash on Delivery',
     subtitle: 'Pay seamlessly with UPI, Credit/Debit cards, EMI, or simply pay in cash when the delivery agent arrives.',
-    image: 'https://images.unsplash.com/photo-1556742049-0a67e5572293?w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1563013544-824ae1b704d3?w=800&q=80',
     icon: 'shield-checkmark-outline',
     color: '#388E3C',
   },
@@ -65,11 +54,35 @@ export const OnboardingFlowScreen: React.FC<OnboardingFlowScreenProps> = ({
   onComplete,
   onSkip,
 }) => {
+  const [slides, setSlides] = useState<OnboardingSlide[]>(DEFAULT_SLIDES);
+  const [loading, setLoading] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const scrollRef = useRef<any>(null);
 
+  useEffect(() => {
+    let isMounted = true;
+    const fetchSlides = async () => {
+      try {
+        setLoading(true);
+        const res = await apiClient.getOnboardingSlides();
+        if (isMounted && res.data && res.data.length > 0) {
+          setSlides(res.data);
+        }
+      } catch (e) {
+        console.warn('Failed to load live onboarding slides from backend:', e);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    fetchSlides();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const handleNext = () => {
-    if (currentIndex < SLIDES.length - 1) {
+    if (currentIndex < slides.length - 1) {
       const nextIndex = currentIndex + 1;
       setCurrentIndex(nextIndex);
       scrollRef.current?.scrollTo({
@@ -81,16 +94,23 @@ export const OnboardingFlowScreen: React.FC<OnboardingFlowScreenProps> = ({
     }
   };
 
+  const currentSlide = slides[currentIndex] || slides[0];
+
   return (
     <View style={styles.container}>
       {/* Top Header */}
       <View style={styles.topBar}>
         <View style={styles.stepTag}>
-          <Text style={styles.stepTagText}>{SLIDES[currentIndex].step}</Text>
+          <Text style={styles.stepTagText}>{currentSlide.step}</Text>
         </View>
-        <TouchableOpacity onPress={onSkip} style={styles.skipBtn}>
-          <Text style={styles.skipText}>Skip</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {loading && (
+            <ActivityIndicator size="small" color={COLORS.primary} style={{ marginRight: 10 }} />
+          )}
+          <TouchableOpacity onPress={onSkip} style={styles.skipBtn}>
+            <Text style={styles.skipText}>Skip</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Swipeable Slides */}
@@ -103,15 +123,17 @@ export const OnboardingFlowScreen: React.FC<OnboardingFlowScreenProps> = ({
           const slide = Math.round(
             e.nativeEvent.contentOffset.x / SCREEN_WIDTH
           );
-          setCurrentIndex(slide);
+          if (slide >= 0 && slide < slides.length) {
+            setCurrentIndex(slide);
+          }
         }}
         scrollEventThrottle={16}>
-        {SLIDES.map((slide) => (
+        {slides.map((slide) => (
           <View key={slide.id} style={styles.slide}>
             <View style={styles.imageCard}>
               <Image source={{ uri: slide.image }} style={styles.image} resizeMode="cover" />
               <View style={[styles.floatingIconBadge, { backgroundColor: slide.color }]}>
-                <Ionicons name={slide.icon} size={24} color="#ffffff" />
+                <Ionicons name={slide.icon as any} size={24} color="#ffffff" />
               </View>
             </View>
 
@@ -127,7 +149,7 @@ export const OnboardingFlowScreen: React.FC<OnboardingFlowScreenProps> = ({
       <View style={styles.bottomBar}>
         {/* Pagination Dots */}
         <View style={styles.dotsRow}>
-          {SLIDES.map((_, i) => (
+          {slides.map((_, i) => (
             <View
               key={i}
               style={[
@@ -141,10 +163,10 @@ export const OnboardingFlowScreen: React.FC<OnboardingFlowScreenProps> = ({
         {/* Next / Finish Button */}
         <TouchableOpacity
           activeOpacity={0.8}
-          style={[styles.nextBtn, { backgroundColor: SLIDES[currentIndex].color }]}
+          style={[styles.nextBtn, { backgroundColor: currentSlide.color }]}
           onPress={handleNext}>
           <Text style={styles.nextBtnText}>
-            {currentIndex === SLIDES.length - 1 ? 'Get Started' : 'Next ➔'}
+            {currentIndex === slides.length - 1 ? 'Get Started' : 'Next ➔'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -165,37 +187,38 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.md,
   },
   stepTag: {
-    backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    backgroundColor: COLORS.background,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 8,
   },
   stepTagText: {
-    color: COLORS.primary,
     fontSize: 11,
     fontWeight: 'bold',
+    color: COLORS.textSecondary,
+    letterSpacing: 0.5,
   },
   skipBtn: {
-    padding: 6,
+    padding: SPACING.xs,
   },
   skipText: {
     color: COLORS.textSecondary,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
   },
   slide: {
     width: SCREEN_WIDTH,
-    alignItems: 'center',
     paddingHorizontal: SPACING.lg,
-    paddingTop: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   imageCard: {
     width: '100%',
-    height: 330,
+    height: 320,
     borderRadius: 24,
     overflow: 'hidden',
     position: 'relative',
-    elevation: 3,
+    elevation: 4,
   },
   image: {
     width: '100%',
@@ -205,17 +228,17 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 16,
     right: 16,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 4,
+    elevation: 3,
   },
   textContainer: {
     marginTop: 24,
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: SPACING.md,
   },
   title: {
     fontSize: 22,
@@ -229,14 +252,14 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: 10,
-    lineHeight: 20,
+    lineHeight: 19,
   },
   bottomBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: SPACING.lg,
-    paddingBottom: 24,
+    paddingBottom: 28,
     paddingTop: 12,
   },
   dotsRow: {
@@ -262,6 +285,6 @@ const styles = StyleSheet.create({
   nextBtnText: {
     color: '#ffffff',
     fontWeight: 'bold',
-    fontSize: 14,
+    fontSize: 15,
   },
 });

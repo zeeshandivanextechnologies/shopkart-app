@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Product } from '../data/productsData';
 import { COLORS, SPACING } from '../constants/theme';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ProductCardProps {
   product: Product;
@@ -17,6 +18,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onAddToCart,
 }) => {
   const { toggleWishlist, isInWishlist } = useCart();
+  const { t } = useLanguage();
   const isFav = isInWishlist(product.id);
 
   const discountPercent = Math.round(
@@ -70,7 +72,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           style={styles.cartBtn}
           onPress={onAddToCart}>
           <Ionicons name="cart-outline" size={14} color={COLORS.primary} style={{ marginRight: 4 }} />
-          <Text style={styles.cartBtnText}>Add to Cart</Text>
+          <Text style={styles.cartBtnText}>{t('addToCart') || 'Add to Cart'}</Text>
         </TouchableOpacity>
       </View>
     </TouchableOpacity>

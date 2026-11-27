@@ -1,17 +1,34 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, View, Text, Animated } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { StyleSheet, View, Text, Animated, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/theme';
+import { apiClient, SplashConfig } from '../../services/apiClient';
 
 interface SplashScreenProps {
   onFinish: () => void;
 }
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
-  const fadeAnim = new Animated.Value(0);
-  const scaleAnim = new Animated.Value(0.8);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(0.8)).current;
+
+  // Dynamic state fetched from backend
+  const [config, setConfig] = useState<SplashConfig>({
+    appName: 'ShopKart',
+    tagline: "India's Favorite Shopping Destination",
+    subTagline: '100% Secure & Authentic',
+    version: '1.0.0',
+    minSupportedVersion: '1.0.0',
+    isUnderMaintenance: false,
+    logoIcon: 'bag-handle',
+    primaryColor: COLORS.primary,
+    accentColor: '#FFD700',
+    displayDurationMs: 2200,
+  });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // 1. Entrance animation
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
@@ -25,15 +42,32 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
       }),
     ]).start();
 
+    // 2. Fetch live splash configuration from backend
+    const loadBackendConfig = async () => {
+      try {
+        const res = await apiClient.getSplashConfig();
+        if (res.data) {
+          setConfig(res.data);
+        }
+      } catch (e) {
+        console.warn('Failed to load live splash config:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadBackendConfig();
+
+    // 3. Navigate forward after dynamic duration
     const timer = setTimeout(() => {
       onFinish();
-    }, 2200);
+    }, 2400);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [fadeAnim, scaleAnim, onFinish]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: config.primaryColor || COLORS.primary }]}>
       <Animated.View
         style={[
           styles.logoBox,
@@ -43,14 +77,32 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
           },
         ]}>
         <View style={styles.iconCircle}>
-          <Ionicons name="bag-handle" size={50} color="#ffffff" />
+          <Ionicons
+            name={(config.logoIcon as any) || 'bag-handle'}
+            size={50}
+            color="#ffffff"
+          />
         </View>
-        <Text style={styles.brandTitle}>ShopKart</Text>
-        <Text style={styles.brandTagline}>India's Favorite Shopping Destination</Text>
+
+        {/* Dynamic Brand Title from Backend */}
+        <Text style={styles.brandTitle}>{config.appName}</Text>
+
+        {/* Dynamic Tagline from Backend */}
+        <Text style={[styles.brandTagline, { color: config.accentColor || '#FFD700' }]}>
+          {config.tagline}
+        </Text>
+
+        {loading && (
+          <View style={styles.loaderContainer}>
+            <ActivityIndicator size="small" color="#ffffff" />
+          </View>
+        )}
       </Animated.View>
 
+      {/* Dynamic Footer Subtagline from Backend */}
       <View style={styles.footer}>
-        <Text style={styles.footerText}>100% Secure & Authentic</Text>
+        <Text style={styles.footerText}>{config.subTagline}</Text>
+        <Text style={styles.versionText}>v{config.version}</Text>
       </View>
     </View>
   );
@@ -59,7 +111,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -85,17 +136,27 @@ const styles = StyleSheet.create({
   },
   brandTagline: {
     fontSize: 13,
-    color: '#FFD700',
     marginTop: 6,
     fontWeight: '500',
+  },
+  loaderContainer: {
+    marginTop: 18,
   },
   footer: {
     position: 'absolute',
     bottom: 30,
+    alignItems: 'center',
   },
   footerText: {
-    color: 'rgba(255,255,255,0.7)',
+    color: 'rgba(255,255,255,0.8)',
     fontSize: 12,
     letterSpacing: 0.5,
+    fontWeight: '500',
+  },
+  versionText: {
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 10,
+    marginTop: 4,
+
   },
 });

@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { PRODUCTS, CATEGORIES, BANNERS, Product } from '../../data/productsData';
 import { ProductCard } from '../../components/ProductCard';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING } from '../../constants/theme';
 
 interface HomeScreenProps {
@@ -41,6 +42,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
 
   const { addToCart, totalItemsCount } = useCart();
+  const { t } = useLanguage();
 
   const filteredProducts = PRODUCTS.filter((product) =>
     product.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -54,7 +56,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <View style={styles.header}>
         <View style={styles.brandContainer}>
           <Text style={styles.brandLogo}>ShopKart</Text>
-          <Text style={styles.brandSub}>Explore Plus ✨</Text>
+          <Text style={styles.brandSub}>{t('explorePlus') || 'Explore Plus ✨'}</Text>
         </View>
 
         <View style={styles.headerRight}>
@@ -83,7 +85,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onPress={() => onOpenSearch?.(searchQuery)}>
           <Ionicons name="search-outline" size={18} color={COLORS.textSecondary} style={{ marginRight: 6 }} />
           <TextInput
-            placeholder="Search brands, shoes, tech, clothing..."
+            placeholder={t('searchPlaceholder')}
             placeholderTextColor={COLORS.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -176,42 +178,42 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               style={[styles.quickNavBtn, { backgroundColor: '#FFF3E0' }]}
               onPress={() => onOpenDeals?.('flash_sale')}>
               <Ionicons name="flash" size={16} color="#E65100" />
-              <Text style={[styles.quickNavText, { color: '#E65100' }]}>Flash Sale</Text>
+              <Text style={[styles.quickNavText, { color: '#E65100' }]}>{t('flashSale') || 'Flash Sale'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.quickNavBtn, { backgroundColor: '#E8F5E9' }]}
               onPress={() => onOpenDeals?.('deals')}>
               <Ionicons name="pricetags" size={16} color="#2E7D32" />
-              <Text style={[styles.quickNavText, { color: '#2E7D32' }]}>Deals & Offers</Text>
+              <Text style={[styles.quickNavText, { color: '#2E7D32' }]}>{t('dealsOffers') || 'Deals & Offers'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.quickNavBtn, { backgroundColor: '#EDE7F6' }]}
               onPress={() => onOpenBrands?.()}>
               <Ionicons name="ribbon" size={16} color="#512DA8" />
-              <Text style={[styles.quickNavText, { color: '#512DA8' }]}>Top Brands</Text>
+              <Text style={[styles.quickNavText, { color: '#512DA8' }]}>{t('topBrands') || 'Top Brands'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.quickNavBtn, { backgroundColor: '#E1F5FE' }]}
               onPress={() => onOpenShowcase?.('featured')}>
               <Ionicons name="star" size={16} color="#0288D1" />
-              <Text style={[styles.quickNavText, { color: '#0288D1' }]}>Featured</Text>
+              <Text style={[styles.quickNavText, { color: '#0288D1' }]}>{t('featured') || 'Featured'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.quickNavBtn, { backgroundColor: '#FCE4EC' }]}
               onPress={() => onOpenShowcase?.('bestselling')}>
               <Ionicons name="trophy" size={16} color="#C2185B" />
-              <Text style={[styles.quickNavText, { color: '#C2185B' }]}>Best Sellers</Text>
+              <Text style={[styles.quickNavText, { color: '#C2185B' }]}>{t('bestSellers') || 'Best Sellers'}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.quickNavBtn, { backgroundColor: '#F3E5F5' }]}
               onPress={() => onOpenShowcase?.('new_arrivals')}>
               <Ionicons name="sparkles" size={16} color="#7B1FA2" />
-              <Text style={[styles.quickNavText, { color: '#7B1FA2' }]}>New Arrivals</Text>
+              <Text style={[styles.quickNavText, { color: '#7B1FA2' }]}>{t('newArrivals') || 'New Arrivals'}</Text>
             </TouchableOpacity>
           </ScrollView>
         </View>
@@ -220,22 +222,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <View style={styles.featuresStrip}>
           <View style={styles.featureBox}>
             <Ionicons name="flash-outline" size={18} color={COLORS.primary} />
-            <Text style={styles.featureText}>Fast Delivery</Text>
+            <Text style={styles.featureText}>{t('fastDelivery') || 'Fast Delivery'}</Text>
           </View>
           <View style={styles.featureBox}>
             <Ionicons name="shield-checkmark-outline" size={18} color={COLORS.success} />
-            <Text style={styles.featureText}>100% Genuine</Text>
+            <Text style={styles.featureText}>{t('genuine100') || '100% Genuine'}</Text>
           </View>
           <View style={styles.featureBox}>
             <Ionicons name="repeat-outline" size={18} color={COLORS.secondary} />
-            <Text style={styles.featureText}>Easy Returns</Text>
+            <Text style={styles.featureText}>{t('easyReturns') || 'Easy Returns'}</Text>
           </View>
         </View>
 
         {/* Section Header */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Trending Deals of the Day 🔥</Text>
-          <Text style={styles.sectionSub}>Special handpicked discounts for you ({filteredProducts.length} items)</Text>
+          <Text style={styles.sectionTitle}>{t('trendingDeals') || 'Trending Deals of the Day 🔥'}</Text>
+          <Text style={styles.sectionSub}>
+            {t('trendingSubtitle') || 'Special handpicked discounts for you'} ({filteredProducts.length} items)
+          </Text>
         </View>
 
         {/* Product Grid */}

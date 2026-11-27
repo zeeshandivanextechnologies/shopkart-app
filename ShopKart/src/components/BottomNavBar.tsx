@@ -3,6 +3,7 @@ import { StyleSheet, View, TouchableOpacity, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../constants/theme';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export type TabType = 'home' | 'categories' | 'wishlist' | 'orders' | 'profile';
 
@@ -16,6 +17,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
   onTabChange,
 }) => {
   const { wishlist, orders } = useCart();
+  const { t } = useLanguage();
 
   const tabs: {
     key: TabType;
@@ -24,11 +26,11 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
     activeIconName: keyof typeof Ionicons.glyphMap;
     badge?: number;
   }[] = [
-    { key: 'home', label: 'Home', iconName: 'home-outline', activeIconName: 'home' },
-    { key: 'categories', label: 'Categories', iconName: 'grid-outline', activeIconName: 'grid' },
-    { key: 'wishlist', label: 'Wishlist', iconName: 'heart-outline', activeIconName: 'heart', badge: wishlist.length },
-    { key: 'orders', label: 'Orders', iconName: 'bag-handle-outline', activeIconName: 'bag-handle', badge: orders.length },
-    { key: 'profile', label: 'Profile', iconName: 'person-outline', activeIconName: 'person' },
+    { key: 'home', label: t('home'), iconName: 'home-outline', activeIconName: 'home' },
+    { key: 'categories', label: t('categories'), iconName: 'grid-outline', activeIconName: 'grid' },
+    { key: 'wishlist', label: t('wishlist'), iconName: 'heart-outline', activeIconName: 'heart', badge: wishlist.length },
+    { key: 'orders', label: t('orders'), iconName: 'bag-handle-outline', activeIconName: 'bag-handle', badge: orders.length },
+    { key: 'profile', label: t('profile'), iconName: 'person-outline', activeIconName: 'person' },
   ];
 
   return (

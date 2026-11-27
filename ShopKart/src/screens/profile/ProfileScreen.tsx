@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,10 +6,15 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  ActivityIndicator,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 import { LogoutConfirmationModal } from '../auth/LogoutConfirmationModal';
 import { EditProfileModal } from './EditProfileModal';
 import { RewardsAndSettingsModal } from './RewardsAndSettingsModal';
@@ -24,6 +29,7 @@ interface ProfileScreenProps {
   onOpenSupport: () => void;
   onOpenSettings: () => void;
   onOpenLogin: () => void;
+  onLogoutSuccess?: () => void;
   userEmail: string;
 }
 
@@ -37,65 +43,178 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenSupport,
   onOpenSettings,
   onOpenLogin,
+  onLogoutSuccess,
   userEmail,
 }) => {
   const { orders, wishlist } = useCart();
+  const { t } = useLanguage();
 
-  // Local user profile state
-  const [profileName, setProfileName] = useState('Boss (Developer)');
-  const [profilePhone, setProfilePhone] = useState('+91 98765 43210');
-  const [emailAddress, setEmailAddress] = useState(userEmail || 'boss.developer@gmail.com');
+  const isLoggedIn = Boolean(userEmail && userEmail.trim().length > 0);
+
+  // Dynamic user profile state fetched from PostgreSQL
+  const [profileName, setProfileName] = useState('ShopKart Customer');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [emailAddress, setEmailAddress] = useState(userEmail || '');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [loadingProfile, setLoadingProfile] = useState(false);
 
   // Modals
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [subModalType, setSubModalType] = useState<'rewards' | 'referral' | 'reviews' | 'security' | 'delete' | null>(null);
 
+  // Fetch real profile from backend when logged in
+  useEffect(() => {
+    let isMounted = true;
+    setEmailAddress(userEmail || '');
+
+    if (userEmail && userEmail.trim().length > 0) {
+      setLoadingProfile(true);
+      apiClient
+        .getUserProfile(userEmail.trim())
+        .then((res) => {
+          if (isMounted && res.success && res.data?.user) {
+            setProfileName(res.data.user.name || 'ShopKart Customer');
+            setProfilePhone(res.data.user.phone || '');
+            setEmailAddress(res.data.user.email);
+            setAvatarUrl(res.data.user.avatar || '');
+          } else if (isMounted) {
+            setProfileName(userEmail.split('@')[0] || 'ShopKart Customer');
+          }
+        })
+        .catch(() => {
+          if (isMounted) setProfileName(userEmail.split('@')[0] || 'ShopKart Customer');
+        })
+        .finally(() => {
+          if (isMounted) setLoadingProfile(false);
+        });
+    } else {
+      setProfileName('Guest User');
+      setProfilePhone('');
+      setEmailAddress('');
+      setAvatarUrl('');
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [userEmail]);
+
+  const handleSaveProfile = async (data: { name: string; phone: string; email: string; avatar?: string }) => {
+    if (!isLoggedIn) {
+      onOpenLogin();
+      return;
+    }
+    setLoadingProfile(true);
+    try {
+      const res = await apiClient.updateUserProfile({
+        currentEmail: emailAddress,
+        name: data.name,
+        phone: data.phone,
+        email: data.email,
+        avatar: data.avatar,
+      });
+      setLoadingProfile(false);
+      if (res.success && res.data?.user) {
+        setProfileName(res.data.user.name);
+        setProfilePhone(res.data.user.phone || '');
+        setEmailAddress(res.data.user.email);
+        setAvatarUrl(res.data.user.avatar || '');
+        showToast('✅ Profile updated successfully!');
+        setEditProfileVisible(false);
+      } else {
+        showToast(res.message || '⚠️ Failed to update profile');
+      }
+    } catch {
+      setLoadingProfile(false);
+      showToast('⚠️ Unable to connect to server');
+    }
+  };
+
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* User Card */}
-        <View style={styles.profileHeader}>
-          <TouchableOpacity style={styles.avatarCircle} onPress={() => setEditProfileVisible(true)}>
-            <Text style={styles.avatarText}>
-              {profileName ? profileName.charAt(0).toUpperCase() : 'B'}
-            </Text>
-            <View style={styles.editAvatarBadge}>
-              <Ionicons name="pencil" size={10} color="#ffffff" />
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.userInfo}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.userName}>{profileName}</Text>
-              <View style={styles.vipBadge}>
-                <Text style={styles.vipText}>PLUS VIP</Text>
+        {/* Dynamic Header: Logged In vs Guest */}
+        {isLoggedIn ? (
+          <View style={styles.profileHeader}>
+            <TouchableOpacity
+              style={styles.avatarWrapper}
+              activeOpacity={0.85}
+              onPress={() => setEditProfileVisible(true)}>
+              <View style={styles.avatarCircle}>
+                {loadingProfile ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : avatarUrl ? (
+                  <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+                ) : (
+                  <Text style={styles.avatarText}>
+                    {profileName ? profileName.charAt(0).toUpperCase() : 'U'}
+                  </Text>
+                )}
               </View>
-            </View>
-            <Text style={styles.userPhone}>{profilePhone}</Text>
-            <Text style={styles.userEmail}>{emailAddress}</Text>
-          </View>
+              <View style={styles.editAvatarBadge}>
+                <Ionicons name="pencil" size={13} color="#ffffff" />
+              </View>
+            </TouchableOpacity>
 
-          <TouchableOpacity style={styles.editProfileBtn} onPress={() => setEditProfileVisible(true)}>
-            <Text style={styles.editProfileText}>Edit</Text>
-          </TouchableOpacity>
-        </View>
+            <View style={styles.userInfo}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.userName}>{profileName}</Text>
+                <View style={styles.vipBadge}>
+                  <Text style={styles.vipText}>VERIFIED</Text>
+                </View>
+              </View>
+              {profilePhone ? <Text style={styles.userPhone}>{profilePhone}</Text> : null}
+              <Text style={styles.userEmail}>{emailAddress}</Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.editProfileBtn}
+              onPress={() => setEditProfileVisible(true)}>
+              <Text style={styles.editProfileText}>Edit</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          /* Guest View: Big Prominent Sign In Banner (Jaise Amazon / Flipkart me hota hai) */
+          <View style={styles.guestCard}>
+            <View style={styles.guestIconCircle}>
+              <Ionicons name="person-circle-outline" size={54} color={COLORS.primary} />
+            </View>
+            <View style={styles.guestInfo}>
+              <Text style={styles.guestTitle}>Welcome to ShopKart</Text>
+              <Text style={styles.guestSub}>
+                Sign in to manage your orders, wishlist, and saved addresses.
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.signInPrimaryBtn} onPress={onOpenLogin} activeOpacity={0.85}>
+              <Ionicons name="log-in-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
+              <Text style={styles.signInPrimaryBtnText}>Sign In / Register</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Quick Stats Strip */}
         <View style={styles.statsStrip}>
-          <TouchableOpacity style={styles.statBox} onPress={onOpenOrders}>
-            <Text style={styles.statNumber}>{orders.length}</Text>
+          <TouchableOpacity
+            style={styles.statBox}
+            onPress={isLoggedIn ? onOpenOrders : onOpenLogin}>
+            <Text style={styles.statNumber}>{isLoggedIn ? orders.length : 0}</Text>
             <Text style={styles.statLabel}>Orders</Text>
           </TouchableOpacity>
           <View style={styles.statDivider} />
-          <TouchableOpacity style={styles.statBox} onPress={onOpenWishlist}>
-            <Text style={styles.statNumber}>{wishlist.length}</Text>
+          <TouchableOpacity
+            style={styles.statBox}
+            onPress={isLoggedIn ? onOpenWishlist : onOpenLogin}>
+            <Text style={styles.statNumber}>{isLoggedIn ? wishlist.length : 0}</Text>
             <Text style={styles.statLabel}>Wishlist</Text>
           </TouchableOpacity>
           <View style={styles.statDivider} />
           <TouchableOpacity
             style={styles.statBox}
-            onPress={() => setSubModalType('rewards')}>
+            onPress={() => {
+              if (isLoggedIn) setSubModalType('rewards');
+              else onOpenLogin();
+            }}>
             <Text style={[styles.statNumber, { color: '#F59E0B' }]}>250 🪙</Text>
             <Text style={styles.statLabel}>SuperCoins</Text>
           </TouchableOpacity>
@@ -104,12 +223,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         {/* Special Banner: Refer & Earn ₹250 */}
         <TouchableOpacity
           style={styles.referralBanner}
-          onPress={() => setSubModalType('referral')}>
+          onPress={() => {
+            if (isLoggedIn) setSubModalType('referral');
+            else onOpenLogin();
+          }}>
           <View style={styles.referralLeft}>
             <Ionicons name="gift-outline" size={24} color="#ffffff" />
             <View>
               <Text style={styles.referralTitle}>Refer & Earn ₹250 Cash</Text>
-              <Text style={styles.referralSub}>Invite your friends with code BOSS2026</Text>
+              <Text style={styles.referralSub}>Invite your friends with code SHOP2026</Text>
             </View>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#ffffff" />
@@ -119,31 +241,38 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.sectionCard}>
           <Text style={styles.sectionHeader}>My Shopping Activity</Text>
 
-          <TouchableOpacity style={styles.menuRow} onPress={onOpenOrders}>
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={isLoggedIn ? onOpenOrders : onOpenLogin}>
             <View style={styles.menuLeft}>
               <Ionicons name="bag-handle-outline" size={20} color={COLORS.primary} />
-              <Text style={styles.menuTitle}>My Orders</Text>
+              <Text style={styles.menuTitle}>{t('myOrders') || 'My Orders'}</Text>
             </View>
             <View style={styles.menuRight}>
-              <Text style={styles.countText}>{orders.length}</Text>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.menuRow} onPress={onOpenWishlist}>
-            <View style={styles.menuLeft}>
-              <Ionicons name="heart-outline" size={20} color={COLORS.error} />
-              <Text style={styles.menuTitle}>My Wishlist & Favorites</Text>
-            </View>
-            <View style={styles.menuRight}>
-              <Text style={styles.countText}>{wishlist.length}</Text>
+              <Text style={styles.countText}>{isLoggedIn ? orders.length : 0}</Text>
               <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
             </View>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => setSubModalType('reviews')}>
+            onPress={isLoggedIn ? onOpenWishlist : onOpenLogin}>
+            <View style={styles.menuLeft}>
+              <Ionicons name="heart-outline" size={20} color={COLORS.error} />
+              <Text style={styles.menuTitle}>{t('myWishlist') || 'My Wishlist & Favorites'}</Text>
+            </View>
+            <View style={styles.menuRight}>
+              <Text style={styles.countText}>{isLoggedIn ? wishlist.length : 0}</Text>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={() => {
+              if (isLoggedIn) setSubModalType('reviews');
+              else onOpenLogin();
+            }}>
             <View style={styles.menuLeft}>
               <Ionicons name="star-outline" size={20} color="#F59E0B" />
               <Text style={styles.menuTitle}>My Reviews & Questions</Text>
@@ -156,7 +285,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.sectionCard}>
           <Text style={styles.sectionHeader}>Account & Saved Details</Text>
 
-          <TouchableOpacity style={styles.menuRow} onPress={onOpenAddresses}>
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={isLoggedIn ? onOpenAddresses : onOpenLogin}>
             <View style={styles.menuLeft}>
               <Ionicons name="location-outline" size={20} color={COLORS.primary} />
               <Text style={styles.menuTitle}>Manage Addresses</Text>
@@ -164,7 +295,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.menuRow} onPress={onOpenPayments}>
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={isLoggedIn ? onOpenPayments : onOpenLogin}>
             <View style={styles.menuLeft}>
               <Ionicons name="card-outline" size={20} color={COLORS.primary} />
               <Text style={styles.menuTitle}>Saved Cards & Wallets</Text>
@@ -174,7 +307,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => setSubModalType('rewards')}>
+            onPress={() => {
+              if (isLoggedIn) setSubModalType('rewards');
+              else onOpenLogin();
+            }}>
             <View style={styles.menuLeft}>
               <Ionicons name="ribbon-outline" size={20} color="#8B5CF6" />
               <Text style={styles.menuTitle}>My Rewards & SuperCoins</Text>
@@ -183,13 +319,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Section 3: Settings & Security */}
+        {/* Section 3: Settings & Support */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeader}>Settings & Security</Text>
+          <Text style={styles.sectionHeader}>Settings & Support</Text>
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => setSubModalType('security')}>
+            onPress={() => {
+              if (isLoggedIn) setSubModalType('security');
+              else onOpenLogin();
+            }}>
             <View style={styles.menuLeft}>
               <Ionicons name="key-outline" size={20} color={COLORS.text} />
               <Text style={styles.menuTitle}>Change Password</Text>
@@ -213,51 +352,63 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => setSubModalType('delete')}>
-            <View style={styles.menuLeft}>
-              <Ionicons name="trash-outline" size={20} color={COLORS.error} />
-              <Text style={[styles.menuTitle, { color: COLORS.error }]}>Delete Account</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
-          </TouchableOpacity>
+          {isLoggedIn ? (
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => setSubModalType('delete')}>
+              <View style={styles.menuLeft}>
+                <Ionicons name="trash-outline" size={20} color={COLORS.error} />
+                <Text style={[styles.menuTitle, { color: COLORS.error }]}>Delete Account</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
-        {/* Sign Out Button */}
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={() => setLogoutModalVisible(true)}>
-          <Ionicons name="log-out-outline" size={20} color={COLORS.error} />
-          <Text style={styles.logoutText}>Log Out</Text>
-        </TouchableOpacity>
+        {/* Sign In / Sign Out Button */}
+        {isLoggedIn ? (
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={() => setLogoutModalVisible(true)}>
+            <Ionicons name="log-out-outline" size={20} color={COLORS.error} />
+            <Text style={styles.logoutText}>Log Out</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={styles.signInBtn}
+            onPress={onOpenLogin}
+            activeOpacity={0.85}>
+            <Ionicons name="log-in-outline" size={20} color={COLORS.primary} />
+            <Text style={styles.signInBtnText}>Sign In / Register</Text>
+          </TouchableOpacity>
+        )}
 
         <Text style={styles.versionText}>ShopKart App v2.4.0 • Built with Expo & React Native</Text>
       </ScrollView>
 
       {/* Edit Profile Modal */}
-      <EditProfileModal
-        visible={editProfileVisible}
-        name={profileName}
-        phone={profilePhone}
-        email={emailAddress}
-        onSave={(data) => {
-          setProfileName(data.name);
-          setProfilePhone(data.phone);
-          setEmailAddress(data.email);
-        }}
-        onClose={() => setEditProfileVisible(false)}
-      />
+      {isLoggedIn && (
+        <EditProfileModal
+          visible={editProfileVisible}
+          name={profileName}
+          phone={profilePhone}
+          email={emailAddress}
+          avatar={avatarUrl}
+          onSave={handleSaveProfile}
+          onClose={() => setEditProfileVisible(false)}
+        />
+      )}
 
       {/* Rewards, Referral, Reviews & Security Modal */}
       {subModalType && (
         <RewardsAndSettingsModal
           visible={Boolean(subModalType)}
           type={subModalType}
+          userEmail={emailAddress}
           onClose={() => setSubModalType(null)}
           onConfirmDelete={() => {
-            Alert.alert('Account Deleted', 'Your account has been deleted.');
-            onOpenLogin();
+            if (onLogoutSuccess) onLogoutSuccess();
+            else onOpenLogin();
           }}
         />
       )}
@@ -266,9 +417,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <LogoutConfirmationModal
         visible={logoutModalVisible}
         userEmail={emailAddress}
+        userName={profileName}
         onConfirmLogout={() => {
           setLogoutModalVisible(false);
-          onOpenLogin();
+          if (onLogoutSuccess) onLogoutSuccess();
+          else onOpenLogin();
         }}
         onCancel={() => setLogoutModalVisible(false)}
       />
@@ -295,14 +448,72 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     marginBottom: SPACING.md,
   },
+  guestCard: {
+    backgroundColor: COLORS.surface,
+    padding: SPACING.lg,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: SPACING.md,
+    alignItems: 'center',
+    elevation: 2,
+  },
+  guestIconCircle: {
+    marginBottom: 8,
+  },
+  guestInfo: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  guestTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: COLORS.text,
+    marginBottom: 4,
+  },
+  guestSub: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 12,
+  },
+  signInPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+    borderRadius: 10,
+    width: '100%',
+    elevation: 2,
+  },
+  signInPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  avatarWrapper: {
+    position: 'relative',
+    width: 68,
+    height: 68,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   avatarCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    position: 'relative',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 32,
   },
   avatarText: {
     color: '#ffffff',
@@ -313,9 +524,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     right: 0,
-    backgroundColor: '#1E293B',
-    padding: 3,
-    borderRadius: 8,
+    backgroundColor: COLORS.primary,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    elevation: 3,
   },
   userInfo: {
     flex: 1,
@@ -327,7 +544,7 @@ const styles = StyleSheet.create({
     color: COLORS.text,
   },
   vipBadge: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#DCFCE7',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -335,7 +552,7 @@ const styles = StyleSheet.create({
   vipText: {
     fontSize: 9,
     fontWeight: 'bold',
-    color: '#92400E',
+    color: '#166534',
   },
   userPhone: {
     fontSize: 12,
@@ -467,6 +684,23 @@ const styles = StyleSheet.create({
   },
   logoutText: {
     color: COLORS.error,
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  signInBtn: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    paddingVertical: 14,
+    borderRadius: 12,
+    gap: 8,
+    marginTop: 6,
+  },
+  signInBtnText: {
+    color: COLORS.primary,
     fontSize: 14,
     fontWeight: 'bold',
   },

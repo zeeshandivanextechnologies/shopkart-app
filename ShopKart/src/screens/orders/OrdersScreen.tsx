@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart, Order } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING } from '../../constants/theme';
 import { OrderDetailsModal } from './OrderDetailsModal';
 import { TrackOrderModal } from './TrackOrderModal';
@@ -45,6 +46,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   onOpenCart,
 }) => {
   const { orders, addToCart } = useCart();
+  const { t } = useLanguage();
   const [activeFilter, setActiveFilter] = useState<OrderStatusFilter>('All');
 
   // Modals state
@@ -73,7 +75,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     <View style={styles.screen}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>My Orders ({orders.length})</Text>
+        <Text style={styles.headerTitle}>{t('myOrders') || 'My Orders'} ({orders.length})</Text>
       </View>
 
       {/* Horizontal Status Filter Tabs */}

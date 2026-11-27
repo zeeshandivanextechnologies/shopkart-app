@@ -6,10 +6,12 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 
 interface ForgotPasswordScreenProps {
   onSubmitEmail: (email: string) => void;
@@ -23,13 +25,34 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
   onBack,
 }) => {
   const [email, setEmail] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSendCode = () => {
+  const handleSendCode = async () => {
     if (!email.trim()) {
-      Alert.alert('Required', 'Please enter your registered email address.');
+      showToast('⚠️ Please enter your registered email address');
       return;
     }
-    onSubmitEmail(email.trim());
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      showToast('⚠️ Please enter a valid email address');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await apiClient.sendForgotPasswordOtp(email.trim());
+      setLoading(false);
+
+      if (res.success) {
+        showToast('✉️ 4-Digit Reset OTP sent to your Gmail!', 'long');
+        onSubmitEmail(email.trim());
+      } else {
+        showToast(res.message || '⚠️ Account not found with this email', 'long');
+      }
+    } catch (err: any) {
+      setLoading(false);
+      showToast(err?.message || '⚠️ Failed to send OTP. Check backend.');
+    }
   };
 
   return (
@@ -66,8 +89,17 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({
             />
           </View>
 
-          <TouchableOpacity style={styles.primaryBtn} onPress={handleSendCode}>
-            <Text style={styles.primaryBtnText}>Send OTP Code ➔</Text>
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={handleSendCode}
+            disabled={loading}
+            activeOpacity={0.85}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+            ) : null}
+            <Text style={styles.primaryBtnText}>
+              {loading ? 'Sending OTP Code...' : 'Send OTP Code ➔'}
+            </Text>
           </TouchableOpacity>
         </View>
 

@@ -1,17 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   TouchableOpacity,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { showToast } from '../../utils/toast';
 
 interface LogoutConfirmationModalProps {
   visible: boolean;
   userEmail: string;
+  userName?: string;
   onConfirmLogout: () => void;
   onCancel: () => void;
 }
@@ -19,9 +22,22 @@ interface LogoutConfirmationModalProps {
 export const LogoutConfirmationModal: React.FC<LogoutConfirmationModalProps> = ({
   visible,
   userEmail,
+  userName = 'Customer',
   onConfirmLogout,
   onCancel,
 }) => {
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    // Simulate swift backend session teardown / token invalidate
+    setTimeout(() => {
+      setLoggingOut(false);
+      showToast('👋 You have been logged out successfully', 'short');
+      onConfirmLogout();
+    }, 400);
+  };
+
   return (
     <Modal visible={visible} transparent animationType="fade">
       <View style={styles.overlay}>
@@ -33,16 +49,34 @@ export const LogoutConfirmationModal: React.FC<LogoutConfirmationModalProps> = (
           <Text style={styles.title}>Are you sure you want to log out?</Text>
           <Text style={styles.subtitle}>
             You are currently signed in as{' '}
-            <Text style={{ fontWeight: 'bold', color: COLORS.text }}>{userEmail}</Text>. Your cart and wishlist will remain saved.
+            <Text style={{ fontWeight: 'bold', color: COLORS.text }}>
+              {userEmail || 'Active User'}
+            </Text>
+            . Your cart, orders, and saved addresses will remain securely stored on your account.
           </Text>
 
           <View style={styles.actions}>
-            <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
+            <TouchableOpacity
+              style={styles.cancelBtn}
+              disabled={loggingOut}
+              onPress={onCancel}
+              activeOpacity={0.8}>
               <Text style={styles.cancelBtnText}>Stay Logged In</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.logoutBtn} onPress={onConfirmLogout}>
-              <Text style={styles.logoutBtnText}>Yes, Log Out</Text>
+            <TouchableOpacity
+              style={styles.logoutBtn}
+              disabled={loggingOut}
+              onPress={handleLogout}
+              activeOpacity={0.85}>
+              {loggingOut ? (
+                <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+              ) : (
+                <Ionicons name="log-out-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
+              )}
+              <Text style={styles.logoutBtnText}>
+                {loggingOut ? 'Logging Out...' : 'Yes, Log Out'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>

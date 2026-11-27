@@ -1,22 +1,18 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   TouchableOpacity,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient, LanguageItem } from '../../services/apiClient';
+import { useLanguage } from '../../context/LanguageContext';
 
-interface Language {
-  id: string;
-  name: string;
-  nativeName: string;
-  popular?: boolean;
-}
-
-const LANGUAGES: Language[] = [
+const DEFAULT_LANGUAGES: LanguageItem[] = [
   { id: 'en', name: 'English', nativeName: 'English', popular: true },
   { id: 'hi', name: 'Hindi', nativeName: 'हिन्दी', popular: true },
   { id: 'bn', name: 'Bengali', nativeName: 'বাংলা' },
@@ -37,7 +33,51 @@ export const LanguageSelectionScreen: React.FC<LanguageSelectionScreenProps> = (
   onConfirm,
   onBack,
 }) => {
-  const [selectedLang, setSelectedLang] = useState('en');
+  const { currentLanguage, changeLanguage, t, loading: langLoading } = useLanguage();
+  const [selectedLang, setSelectedLang] = useState<string>(currentLanguage || 'en');
+  const [languages, setLanguages] = useState<LanguageItem[]>(DEFAULT_LANGUAGES);
+  const [switching, setSwitching] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchLanguages = async () => {
+      try {
+        const res = await apiClient.getLanguages();
+        if (isMounted && res.data && res.data.length > 0) {
+          setLanguages(res.data);
+        }
+      } catch (err) {
+        console.warn('Failed to load languages list from backend:', err);
+      }
+    };
+
+    fetchLanguages();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // When user taps a language card, instantly update global translation context
+  const handleSelectLanguage = async (langId: string) => {
+    setSelectedLang(langId);
+    setSwitching(true);
+    try {
+      await changeLanguage(langId);
+    } catch (e) {
+      console.warn('Error switching language:', e);
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const handleLanguageConfirm = async () => {
+    if (currentLanguage !== selectedLang) {
+      setSwitching(true);
+      await changeLanguage(selectedLang);
+      setSwitching(false);
+    }
+    onConfirm(selectedLang);
+  };
 
   return (
     <View style={styles.screen}>
@@ -49,25 +89,31 @@ export const LanguageSelectionScreen: React.FC<LanguageSelectionScreenProps> = (
         ) : (
           <View style={{ width: 24 }} />
         )}
-        <Text style={styles.headerTitle}>Choose Language</Text>
-        <View style={{ width: 24 }} />
+        <Text style={styles.headerTitle}>{t('chooseLanguage')}</Text>
+        <View style={{ width: 24 }}>
+          {(switching || langLoading) && <ActivityIndicator size="small" color={COLORS.primary} />}
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.heroBox}>
           <Ionicons name="language-outline" size={36} color={COLORS.primary} />
-          <Text style={styles.title}>Select Your Preferred Language</Text>
-          <Text style={styles.subtitle}>अपनी पसंदीदा भाषा चुनें और खरीदारी शुरू करें</Text>
+          <Text style={styles.title}>{t('selectPreferredLanguage')}</Text>
+          <Text style={styles.subtitle}>
+            {selectedLang === 'hi'
+              ? 'अपनी पसंदीदा भाषा चुनें और खरीदारी शुरू करें'
+              : 'Choose your language to personalize your shopping experience'}
+          </Text>
         </View>
 
         <View style={styles.grid}>
-          {LANGUAGES.map((lang) => {
+          {languages.map((lang) => {
             const isSelected = selectedLang === lang.id;
             return (
               <TouchableOpacity
                 key={lang.id}
                 activeOpacity={0.8}
-                onPress={() => setSelectedLang(lang.id)}
+                onPress={() => handleSelectLanguage(lang.id || lang.code || 'en')}
                 style={[
                   styles.langCard,
                   isSelected && styles.langCardActive,
@@ -94,8 +140,12 @@ export const LanguageSelectionScreen: React.FC<LanguageSelectionScreenProps> = (
       <View style={styles.footer}>
         <TouchableOpacity
           style={styles.confirmBtn}
-          onPress={() => onConfirm(selectedLang)}>
-          <Text style={styles.confirmBtnText}>Continue with Selection ➔</Text>
+          disabled={switching}
+          onPress={handleLanguageConfirm}>
+          {switching ? (
+            <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+          ) : null}
+          <Text style={styles.confirmBtnText}>{t('continueSelection')}</Text>
         </TouchableOpacity>
       </View>
     </View>

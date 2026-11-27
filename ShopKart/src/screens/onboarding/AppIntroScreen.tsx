@@ -1,7 +1,8 @@
-import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient, AppIntroConfig } from '../../services/apiClient';
 
 interface AppIntroScreenProps {
   onGetStarted: () => void;
@@ -12,14 +13,58 @@ export const AppIntroScreen: React.FC<AppIntroScreenProps> = ({
   onGetStarted,
   onSelectLanguage,
 }) => {
+  // Dynamic state fetched from backend
+  const [loading, setLoading] = useState(false);
+  const [introData, setIntroData] = useState<AppIntroConfig>({
+    languageButtonLabel: 'English / हिन्दी',
+    badgeText: 'WELCOME TO SHOPKART',
+    title: 'All Your Shopping Needs In One Pocket',
+    subtitle:
+      'Discover over 10,000+ top brand electronics, footwear, trendsetting fashion, and daily lifestyle essentials.',
+    heroImageUrl:
+      'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&q=80',
+    buttonText: 'Explore ShopKart ➔',
+    benefits: [
+      'Free Express Delivery across India',
+      'Flat ₹200 OFF on your first purchase',
+      '7-Day Easy Replacement & Return Policy',
+    ],
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadIntroData = async () => {
+      try {
+        setLoading(true);
+        const res = await apiClient.getAppIntroConfig();
+        if (isMounted && res.data) {
+          setIntroData(res.data);
+        }
+      } catch (err) {
+        console.warn('Failed to load intro config from backend:', err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadIntroData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   return (
     <View style={styles.container}>
       {/* Top Language Switch Header */}
       <View style={styles.topBar}>
-        <View />
+        {loading ? (
+          <ActivityIndicator size="small" color={COLORS.primary} style={{ marginLeft: 8 }} />
+        ) : (
+          <View />
+        )}
         <TouchableOpacity style={styles.langBtn} onPress={onSelectLanguage}>
           <Ionicons name="globe-outline" size={16} color={COLORS.primary} />
-          <Text style={styles.langText}>English / हिन्दी</Text>
+          <Text style={styles.langText}>{introData.languageButtonLabel}</Text>
         </TouchableOpacity>
       </View>
 
@@ -27,7 +72,7 @@ export const AppIntroScreen: React.FC<AppIntroScreenProps> = ({
       <View style={styles.heroWrapper}>
         <View style={styles.imageBox}>
           <Image
-            source={{ uri: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&q=80' }}
+            source={{ uri: introData.heroImageUrl }}
             style={styles.heroImg}
             resizeMode="cover"
           />
@@ -37,23 +82,19 @@ export const AppIntroScreen: React.FC<AppIntroScreenProps> = ({
       {/* Content & Benefits */}
       <View style={styles.content}>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>WELCOME TO SHOPKART</Text>
+          <Text style={styles.badgeText}>{introData.badgeText}</Text>
         </View>
 
-        <Text style={styles.title}>All Your Shopping Needs In One Pocket</Text>
-        <Text style={styles.subtitle}>
-          Discover over 10,000+ top brand electronics, footwear, trendsetting fashion, and daily lifestyle essentials.
-        </Text>
+        <Text style={styles.title}>{introData.title}</Text>
+        <Text style={styles.subtitle}>{introData.subtitle}</Text>
 
         <View style={styles.benefitList}>
-          <View style={styles.benefitItem}>
-            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-            <Text style={styles.benefitText}>Free Express Delivery across India</Text>
-          </View>
-          <View style={styles.benefitItem}>
-            <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
-            <Text style={styles.benefitText}>Flat ₹200 OFF on your first purchase</Text>
-          </View>
+          {introData.benefits.map((benefit, index) => (
+            <View style={styles.benefitItem} key={index}>
+              <Ionicons name="checkmark-circle" size={18} color={COLORS.success} />
+              <Text style={styles.benefitText}>{benefit}</Text>
+            </View>
+          ))}
         </View>
 
         {/* Action Button */}
@@ -61,7 +102,7 @@ export const AppIntroScreen: React.FC<AppIntroScreenProps> = ({
           activeOpacity={0.8}
           style={styles.startBtn}
           onPress={onGetStarted}>
-          <Text style={styles.startBtnText}>Explore ShopKart ➔</Text>
+          <Text style={styles.startBtnText}>{introData.buttonText}</Text>
         </TouchableOpacity>
       </View>
     </View>

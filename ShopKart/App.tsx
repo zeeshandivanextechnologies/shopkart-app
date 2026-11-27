@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StatusBar, View, StyleSheet, Alert } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CartProvider, Order } from './src/context/CartContext';
+import { LanguageProvider } from './src/context/LanguageContext';
 import { BottomNavBar, TabType } from './src/components/BottomNavBar';
 import {
   HomeScreen,
@@ -47,11 +48,15 @@ import {
   LanguageSelectionScreen,
   CountrySelectionScreen,
   LocationPermissionScreen,
+  LocationDisplayScreen,
+  ManualAddressScreen,
   NotificationPermissionScreen,
 } from './src/screens/onboarding';
+import { LocationData } from './src/services/apiClient';
 
 import { Product } from './src/data/productsData';
 import { COLORS } from './src/constants/theme';
+import { showToast } from './src/utils/toast';
 
 type ViewScreen =
   // Onboarding & Permissions Flow
@@ -61,6 +66,8 @@ type ViewScreen =
   | { type: 'language_selection' }
   | { type: 'country_selection' }
   | { type: 'location_permission' }
+  | { type: 'location_display'; location?: LocationData | null }
+  | { type: 'manual_address' }
   | { type: 'notification_permission' }
   // Home & Main Showcase Flows
   | { type: 'subcategory'; categoryName: string }
@@ -80,14 +87,14 @@ type ViewScreen =
   | { type: 'support' }
   | { type: 'settings' }
   // Auth Module Screens
-  | { type: 'login' }
+  | { type: 'login'; prefillEmail?: string }
   | { type: 'register' }
   | { type: 'mobile_login' }
   | { type: 'otp_verification'; destination: string; nextScreen: 'home' | 'create_password' }
   | { type: 'social_login' }
   | { type: 'forgot_password' }
   | { type: 'reset_password'; email: string }
-  | { type: 'create_new_password' };
+  | { type: 'create_new_password'; email?: string };
 
 function MainApp() {
   const insets = useSafeAreaInsets();
@@ -96,7 +103,7 @@ function MainApp() {
     type: 'splash',
   });
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [currentUserEmail, setCurrentUserEmail] = useState('boss.developer@gmail.com');
+  const [currentUserEmail, setCurrentUserEmail] = useState('');
 
   const handleTabChange = (tab: TabType) => {
     setCurrentView({ type: 'tab', tab });
@@ -166,9 +173,31 @@ function MainApp() {
         {/* 6. Location Permission Screen */}
         {currentView.type === 'location_permission' && (
           <LocationPermissionScreen
-            onAllow={() => setCurrentView({ type: 'notification_permission' })}
-            onSkip={() => setCurrentView({ type: 'notification_permission' })}
+            onAllow={(detectedLocation) =>
+              setCurrentView({ type: 'location_display', location: detectedLocation })
+            }
+            onSkip={() => setCurrentView({ type: 'manual_address' })}
             onBack={() => setCurrentView({ type: 'country_selection' })}
+          />
+        )}
+
+        {/* 6.1 Location Display & Confirmation Screen */}
+        {currentView.type === 'location_display' && (
+          <LocationDisplayScreen
+            location={currentView.location}
+            onConfirm={() => setCurrentView({ type: 'notification_permission' })}
+            onChangeLocation={() => setCurrentView({ type: 'manual_address' })}
+            onBack={() => setCurrentView({ type: 'location_permission' })}
+          />
+        )}
+
+        {/* 6.2 Manual Address Entry Screen */}
+        {currentView.type === 'manual_address' && (
+          <ManualAddressScreen
+            onSave={(location) =>
+              setCurrentView({ type: 'location_display', location })
+            }
+            onBack={() => setCurrentView({ type: 'location_permission' })}
           />
         )}
 
@@ -283,6 +312,9 @@ function MainApp() {
             onOpenSupport={() => setCurrentView({ type: 'support' })}
             onOpenSettings={() => setCurrentView({ type: 'settings' })}
             onOpenLogin={() => setCurrentView({ type: 'login' })}
+            onLogoutSuccess={() => {
+              setCurrentUserEmail('');
+            }}
           />
         )}
 
@@ -341,9 +373,10 @@ function MainApp() {
         {/* 1. Login Page */}
         {currentView.type === 'login' && (
           <LoginScreen
+            initialEmail={currentView.prefillEmail}
             onLoginSuccess={(email) => {
               setCurrentUserEmail(email);
-              Alert.alert('Welcome Back!', `Logged in as ${email}`);
+              showToast(`Logged in as ${email}`);
               handleTabChange('profile');
             }}
             onNavigateRegister={() => setCurrentView({ type: 'register' })}
@@ -358,11 +391,9 @@ function MainApp() {
         {currentView.type === 'register' && (
           <RegisterScreen
             onRegisterSuccess={({ email }) => {
-              setCurrentUserEmail(email);
-              Alert.alert('Registered! 🎉', 'Your account has been created successfully!');
-              handleTabChange('profile');
+              setCurrentView({ type: 'login', prefillEmail: email });
             }}
-            onNavigateLogin={() => setCurrentView({ type: 'login' })}
+            onNavigateLogin={(prefillEmail) => setCurrentView({ type: 'login', prefillEmail })}
             onNavigateSocialLogin={() => setCurrentView({ type: 'social_login' })}
             onBack={() => setCurrentView({ type: 'login' })}
           />
@@ -387,13 +418,14 @@ function MainApp() {
         {currentView.type === 'otp_verification' && (
           <OTPVerificationScreen
             destination={currentView.destination}
-            onVerifySuccess={() => {
+            onVerifySuccess={(verifiedUserEmail) => {
               if (currentView.nextScreen === 'create_password') {
-                setCurrentView({ type: 'create_new_password' });
+                setCurrentView({ type: 'create_new_password', email: currentView.destination });
               } else {
-                setCurrentUserEmail(currentView.destination);
-                Alert.alert('Verified! ✅', 'Logged in via mobile OTP successfully!');
-                handleTabChange('home');
+                const activeEmail = verifiedUserEmail || currentView.destination;
+                setCurrentUserEmail(activeEmail);
+                showToast('Verified! Logged in successfully');
+                handleTabChange('profile');
               }
             }}
             onResendOTP={() => {}}
@@ -443,8 +475,9 @@ function MainApp() {
         {/* 8. Create New Password Screen */}
         {currentView.type === 'create_new_password' && (
           <CreateNewPasswordScreen
+            email={currentView.email}
             onSuccess={() => {
-              setCurrentView({ type: 'login' });
+              setCurrentView({ type: 'login', prefillEmail: currentView.email });
             }}
             onBack={() => setCurrentView({ type: 'forgot_password' })}
           />
@@ -465,9 +498,11 @@ function MainApp() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <CartProvider>
-        <MainApp />
-      </CartProvider>
+      <LanguageProvider>
+        <CartProvider>
+          <MainApp />
+        </CartProvider>
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }

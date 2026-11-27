@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -7,17 +7,22 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  Image,
+  ActivityIndicator,
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { COLORS, SPACING } from '../../constants/theme';
+import { showToast } from '../../utils/toast';
 
 interface EditProfileModalProps {
   visible: boolean;
   name: string;
   phone: string;
   email: string;
-  onSave: (data: { name: string; phone: string; email: string }) => void;
+  avatar?: string;
+  onSave: (data: { name: string; phone: string; email: string; avatar?: string }) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -26,29 +31,85 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   name,
   phone,
   email,
+  avatar = '',
   onSave,
   onClose,
 }) => {
-  const [userName, setUserName] = useState(name);
-  const [userPhone, setUserPhone] = useState(phone);
-  const [userEmail, setUserEmail] = useState(email);
-  const [gender, setGender] = useState<'Male' | 'Female' | 'Other'>('Male');
-  const [dob, setDob] = useState('15/08/1998');
+  const [userName, setUserName] = useState('');
+  const [userPhone, setUserPhone] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [selectedAvatar, setSelectedAvatar] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
-  React.useEffect(() => {
-    setUserName(name);
-    setUserPhone(phone);
-    setUserEmail(email);
-  }, [name, phone, email, visible]);
+  useEffect(() => {
+    if (visible) {
+      setUserName(name || '');
+      setUserPhone(phone || '');
+      setUserEmail(email || '');
+      setSelectedAvatar(avatar || '');
+    }
+  }, [name, phone, email, avatar, visible]);
 
-  const handleSave = () => {
-    if (!userName.trim() || !userPhone.trim() || !userEmail.trim()) {
-      Alert.alert('Required Fields', 'Name, Phone, and Email cannot be empty.');
+  // Pick image directly from device gallery or camera via pencil/camera button
+  const handlePickImage = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permission Required',
+          'Please grant access to your photo library to choose a profile image.'
+        );
+        return;
+      }
+
+      setUploadingImage(true);
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+
+      setUploadingImage(false);
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const pickedUri = result.assets[0].uri;
+        setSelectedAvatar(pickedUri);
+        showToast('📸 Photo selected! Tap Save to keep it.');
+      }
+    } catch (error) {
+      setUploadingImage(false);
+      console.warn('Error launching image picker:', error);
+      showToast('⚠️ Could not open gallery');
+    }
+  };
+
+  const handleSave = async () => {
+    if (!userName.trim()) {
+      showToast('⚠️ Name cannot be empty');
       return;
     }
-    onSave({ name: userName.trim(), phone: userPhone.trim(), email: userEmail.trim() });
-    Alert.alert('Profile Updated! ✅', 'Your personal details have been saved successfully.');
-    onClose();
+    if (!userEmail.trim()) {
+      showToast('⚠️ Email address cannot be empty');
+      return;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(userEmail.trim())) {
+      showToast('⚠️ Please enter a valid email address');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await onSave({
+        name: userName.trim(),
+        phone: userPhone.trim(),
+        email: userEmail.trim(),
+        avatar: selectedAvatar || undefined,
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -56,7 +117,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.backBtn}>
+          <TouchableOpacity onPress={onClose} style={styles.backBtn} disabled={saving}>
             <Ionicons name="arrow-back" size={24} color={COLORS.text} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Edit Profile</Text>
@@ -64,87 +125,97 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-          {/* Avatar Upload Preview */}
+          {/* Dynamic Avatar Section with Upload Pencil Icon */}
           <View style={styles.avatarSection}>
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarLetter}>{userName ? userName.charAt(0).toUpperCase() : 'B'}</Text>
-              <TouchableOpacity style={styles.cameraBtn} onPress={() => Alert.alert('Upload Photo', 'Choose from gallery or camera.')}>
-                <Ionicons name="camera" size={16} color="#ffffff" />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.avatarSub}>Tap camera icon to change avatar</Text>
+            <TouchableOpacity
+              style={styles.avatarWrapper}
+              activeOpacity={0.85}
+              onPress={handlePickImage}>
+              <View style={styles.avatarCircle}>
+                {uploadingImage ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : selectedAvatar ? (
+                  <Image source={{ uri: selectedAvatar }} style={styles.avatarImage} />
+                ) : (
+                  <Text style={styles.avatarLetter}>
+                    {userName.trim() ? userName.trim().charAt(0).toUpperCase() : 'U'}
+                  </Text>
+                )}
+              </View>
+
+              {/* Big, crisp, visible floating Pencil button */}
+              <View style={styles.cameraBtn}>
+                <Ionicons name="pencil" size={16} color="#ffffff" />
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={handlePickImage} activeOpacity={0.7} style={{ marginTop: 10 }}>
+              <Text style={styles.avatarSub}>Tap photo or pencil to change profile picture</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Form Fields */}
-          <Text style={styles.sectionTitle}>Personal Information</Text>
+          {/* Form Fields - 100% Dynamic from PostgreSQL */}
+          <Text style={styles.sectionTitle}>Account Information</Text>
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Full Name</Text>
-            <TextInput
-              style={styles.input}
-              value={userName}
-              onChangeText={setUserName}
-              placeholder="Full Name"
-              placeholderTextColor={COLORS.textSecondary}
-            />
+            <View style={styles.inputContainer}>
+              <Ionicons name="person-outline" size={18} color={COLORS.textSecondary} style={{ marginRight: 8 }} />
+              <TextInput
+                style={styles.input}
+                value={userName}
+                onChangeText={setUserName}
+                placeholder="Enter your name"
+                placeholderTextColor={COLORS.textSecondary}
+              />
+            </View>
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Mobile Number</Text>
-            <TextInput
-              style={styles.input}
-              value={userPhone}
-              onChangeText={setUserPhone}
-              placeholder="+91 98765 43210"
-              placeholderTextColor={COLORS.textSecondary}
-              keyboardType="phone-pad"
-            />
+            <View style={styles.inputContainer}>
+              <Ionicons name="call-outline" size={18} color={COLORS.textSecondary} style={{ marginRight: 8 }} />
+              <TextInput
+                style={styles.input}
+                value={userPhone}
+                onChangeText={setUserPhone}
+                placeholder="+91 98765 43210"
+                placeholderTextColor={COLORS.textSecondary}
+                keyboardType="phone-pad"
+              />
+            </View>
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Email Address</Text>
-            <TextInput
-              style={styles.input}
-              value={userEmail}
-              onChangeText={setUserEmail}
-              placeholder="your.email@example.com"
-              placeholderTextColor={COLORS.textSecondary}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+            <View style={styles.inputContainer}>
+              <Ionicons name="mail-outline" size={18} color={COLORS.textSecondary} style={{ marginRight: 8 }} />
+              <TextInput
+                style={styles.input}
+                value={userEmail}
+                onChangeText={setUserEmail}
+                placeholder="name@example.com"
+                placeholderTextColor={COLORS.textSecondary}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            </View>
           </View>
 
-          {/* Gender Selector */}
-          <Text style={styles.label}>Gender</Text>
-          <View style={styles.genderRow}>
-            {(['Male', 'Female', 'Other'] as const).map((g) => {
-              const isSel = gender === g;
-              return (
-                <TouchableOpacity
-                  key={g}
-                  style={[styles.genderPill, isSel && styles.genderPillActive]}
-                  onPress={() => setGender(g)}>
-                  <Text style={[styles.genderText, isSel && styles.genderTextActive]}>{g}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {/* DOB */}
-          <View style={[styles.inputGroup, { marginTop: 14 }]}>
-            <Text style={styles.label}>Date of Birth (DD/MM/YYYY)</Text>
-            <TextInput
-              style={styles.input}
-              value={dob}
-              onChangeText={setDob}
-              placeholder="DD/MM/YYYY"
-              placeholderTextColor={COLORS.textSecondary}
-            />
-          </View>
-
-          {/* Save Button */}
-          <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-            <Text style={styles.saveBtnText}>Save Profile Changes</Text>
+          {/* Save Button with Dynamic Indicator */}
+          <TouchableOpacity
+            style={styles.saveBtn}
+            onPress={handleSave}
+            disabled={saving}
+            activeOpacity={0.85}>
+            {saving ? (
+              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+            ) : (
+              <Ionicons name="save-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
+            )}
+            <Text style={styles.saveBtnText}>
+              {saving ? 'Saving Changes...' : 'Save Profile Changes'}
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -184,39 +255,103 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.lg,
   },
+  avatarWrapper: {
+    position: 'relative',
+    width: 104,
+    height: 104,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   avatarCircle: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    position: 'relative',
+    overflow: 'hidden',
+    borderWidth: 3,
+    borderColor: '#E2E8F0',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 50,
   },
   avatarLetter: {
-    fontSize: 36,
+    fontSize: 40,
     fontWeight: 'bold',
     color: '#ffffff',
   },
   cameraBtn: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: '#1E293B',
-    padding: 8,
+    bottom: 2,
+    right: 2,
+    backgroundColor: COLORS.primary,
+    width: 32,
+    height: 32,
     borderRadius: 16,
-    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2.5,
     borderColor: '#ffffff',
+    elevation: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
   },
   avatarSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.textSecondary,
     marginTop: 8,
+    fontWeight: '500',
+  },
+  avatarPickerRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 14,
+    flexWrap: 'wrap',
+  },
+  presetCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: '#E2E8F0',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  presetCircleActive: {
+    borderColor: COLORS.primary,
+    borderWidth: 2.5,
+    transform: [{ scale: 1.08 }],
+  },
+  presetImage: {
+    width: '100%',
+    height: '100%',
+  },
+  presetCheck: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    backgroundColor: COLORS.primary,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: 'bold',
     color: COLORS.text,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
     marginBottom: SPACING.md,
   },
   inputGroup: {
@@ -228,48 +363,30 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginBottom: 6,
   },
-  input: {
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
     borderRadius: 10,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    height: 48,
+  },
+  input: {
+    flex: 1,
     fontSize: 14,
     color: COLORS.text,
   },
-  genderRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  genderPill: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
-    alignItems: 'center',
-  },
-  genderPillActive: {
-    borderColor: COLORS.primary,
-    backgroundColor: '#EEF2FF',
-  },
-  genderText: {
-    fontSize: 13,
-    color: COLORS.text,
-    fontWeight: '500',
-  },
-  genderTextActive: {
-    color: COLORS.primary,
-    fontWeight: 'bold',
-  },
   saveBtn: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 15,
-    borderRadius: 12,
+    flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: COLORS.primary,
+    paddingVertical: 14,
+    borderRadius: 12,
     marginTop: SPACING.lg,
+    elevation: 2,
   },
   saveBtnText: {
     color: '#ffffff',

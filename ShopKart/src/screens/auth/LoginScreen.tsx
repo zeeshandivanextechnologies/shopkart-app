@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -7,11 +7,15 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 
 interface LoginScreenProps {
+  initialEmail?: string;
   onLoginSuccess: (email: string) => void;
   onNavigateRegister: () => void;
   onNavigateForgotPassword: () => void;
@@ -21,6 +25,7 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
+  initialEmail = '',
   onLoginSuccess,
   onNavigateRegister,
   onNavigateForgotPassword,
@@ -28,16 +33,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onNavigateSocialLogin,
   onBack,
 }) => {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = () => {
+  useEffect(() => {
+    if (initialEmail) {
+      setEmail(initialEmail);
+    }
+  }, [initialEmail]);
+
+  const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
-      Alert.alert('Required', 'Please enter your email and password.');
+      showToast('⚠️ Please enter your email and password');
       return;
     }
-    onLoginSuccess(email.trim());
+
+    setLoading(true);
+    try {
+      const res = await apiClient.login(email.trim(), password);
+      setLoading(false);
+
+      if (res.success) {
+        showToast('🎉 Login Successful! Welcome back', 'short');
+        onLoginSuccess(email.trim());
+      } else {
+        showToast(res.message || '⚠️ Invalid email or password', 'long');
+      }
+    } catch (err: any) {
+      setLoading(false);
+      showToast(err?.message || '⚠️ Server connection error');
+    }
   };
 
   return (
@@ -108,8 +135,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <Text style={styles.forgotText}>Forgot Password?</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.primaryBtn} onPress={handleLogin}>
-            <Text style={styles.primaryBtnText}>Sign In with Email</Text>
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={handleLogin}
+            disabled={loading}
+            activeOpacity={0.85}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+            ) : null}
+            <Text style={styles.primaryBtnText}>
+              {loading ? 'Signing In...' : 'Sign In with Email'}
+            </Text>
           </TouchableOpacity>
 
           {/* Quick Alternatives */}

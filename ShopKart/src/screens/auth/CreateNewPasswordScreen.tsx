@@ -6,35 +6,59 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 
 interface CreateNewPasswordScreenProps {
+  email?: string;
   onSuccess: () => void;
   onBack: () => void;
 }
 
 export const CreateNewPasswordScreen: React.FC<CreateNewPasswordScreenProps> = ({
+  email = '',
   onSuccess,
   onBack,
 }) => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!password || password.length < 6) {
-      Alert.alert('Weak Password', 'Password must be at least 6 characters.');
+      showToast('⚠️ Password must be at least 6 characters long');
       return;
     }
     if (password !== confirmPassword) {
-      Alert.alert('Mismatch', 'Confirm password does not match.');
+      showToast('⚠️ Confirm password does not match');
       return;
     }
-    Alert.alert('Password Updated! 🔒', 'Your account credentials have been securely reset.');
-    onSuccess();
+
+    if (email) {
+      setLoading(true);
+      try {
+        const res = await apiClient.resetPassword(email.trim(), password);
+        setLoading(false);
+        if (res.success) {
+          showToast('🎉 Password Updated! Please sign in', 'long');
+          onSuccess();
+        } else {
+          showToast(res.message || '⚠️ Failed to update password', 'long');
+        }
+      } catch (err: any) {
+        setLoading(false);
+        showToast(err?.message || '⚠️ Server connection error');
+      }
+    } else {
+      showToast('🎉 Password Updated! Please sign in', 'short');
+      onSuccess();
+    }
   };
 
   return (
@@ -87,9 +111,16 @@ export const CreateNewPasswordScreen: React.FC<CreateNewPasswordScreenProps> = (
                 placeholder="Re-type new password"
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
-                secureTextEntry={!showPassword}
+                secureTextEntry={!showConfirmPassword}
                 style={styles.input}
               />
+              <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+                <Ionicons
+                  name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={COLORS.textSecondary}
+                />
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -113,8 +144,17 @@ export const CreateNewPasswordScreen: React.FC<CreateNewPasswordScreenProps> = (
             </View>
           </View>
 
-          <TouchableOpacity style={styles.primaryBtn} onPress={handleSave}>
-            <Text style={styles.primaryBtnText}>Save & Sign In</Text>
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={handleSave}
+            disabled={loading}
+            activeOpacity={0.85}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+            ) : null}
+            <Text style={styles.primaryBtnText}>
+              {loading ? 'Updating Password...' : 'Save & Sign In ➔'}
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

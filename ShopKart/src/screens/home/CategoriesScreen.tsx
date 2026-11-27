@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES, PRODUCTS, Product } from '../../data/productsData';
 import { ProductCard } from '../../components/ProductCard';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING } from '../../constants/theme';
 
 interface CategoriesScreenProps {
@@ -19,6 +20,7 @@ export const CategoriesScreen: React.FC<CategoriesScreenProps> = ({
 }) => {
   const [selectedCat, setSelectedCat] = useState(initialCategory);
   const { addToCart, totalItemsCount } = useCart();
+  const { t } = useLanguage();
 
   const filtered = PRODUCTS.filter((p) => {
     return selectedCat === 'All' || p.category === selectedCat;
@@ -28,7 +30,7 @@ export const CategoriesScreen: React.FC<CategoriesScreenProps> = ({
     <View style={styles.screen}>
       {/* Top Bar */}
       <View style={styles.topBar}>
-        <Text style={styles.headerTitle}>All Categories</Text>
+        <Text style={styles.headerTitle}>{t('allCategories') || 'All Categories'}</Text>
         <TouchableOpacity style={styles.cartBtn} onPress={onOpenCart}>
           <Ionicons name="cart-outline" size={24} color={COLORS.text} />
           {totalItemsCount > 0 ? (

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart, CartItem } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING } from '../../constants/theme';
 import { CouponListingModal, CouponItem } from './CouponListingModal';
 import { GiftCardModal } from './GiftCardModal';
@@ -29,6 +30,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   onSelectProduct,
 }) => {
   const { cart, updateQuantity, removeFromCart, addToCart, totalAmount, totalDiscount, clearCart } = useCart();
+  const { t } = useLanguage();
   
   // Save for later local state
   const [savedForLater, setSavedForLater] = useState<CartItem[]>([]);
@@ -76,7 +78,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         <TouchableOpacity onPress={onBack} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color={COLORS.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Shopping Bag ({cart.length})</Text>
+        <Text style={styles.headerTitle}>{t('myCart') || 'My Cart'} ({cart.length})</Text>
         {cart.length > 0 ? (
           <TouchableOpacity onPress={clearCart}>
             <Text style={styles.clearText}>Clear</Text>

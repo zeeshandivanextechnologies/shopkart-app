@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Product, PRODUCTS } from '../../data/productsData';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING } from '../../constants/theme';
 import { ImageGalleryModal } from './ImageGalleryModal';
 import { ProductReviewsModal } from './ProductReviewsModal';
@@ -35,6 +36,7 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
   onSelectProduct,
 }) => {
   const { addToCart, toggleWishlist, isInWishlist, totalItemsCount } = useCart();
+  const { t } = useLanguage();
   
   // Selection states
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -496,7 +498,7 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
           style={styles.cartActionBtn}
           onPress={handleAdd}>
           <Ionicons name="cart-outline" size={18} color={COLORS.text} style={{ marginRight: 6 }} />
-          <Text style={styles.cartActionText}>Add to Cart ({quantity})</Text>
+          <Text style={styles.cartActionText}>{t('addToCart')} ({quantity})</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -504,7 +506,7 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
           style={styles.buyActionBtn}
           onPress={handleBuy}>
           <Ionicons name="flash-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-          <Text style={styles.buyActionText}>Buy Now</Text>
+          <Text style={styles.buyActionText}>{t('buyNow')}</Text>
         </TouchableOpacity>
       </View>
 

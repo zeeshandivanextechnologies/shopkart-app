@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 
 interface SocialLoginScreenProps {
   onSocialSuccess: (provider: string, email: string) => void;
@@ -21,6 +23,34 @@ export const SocialLoginScreen: React.FC<SocialLoginScreenProps> = ({
   onNavigateEmailLogin,
   onBack,
 }) => {
+  const [loadingProvider, setLoadingProvider] = useState<string | null>(null);
+
+  const handleSocialAuth = async (
+    provider: 'Google' | 'Apple' | 'Facebook',
+    defaultEmail: string,
+    defaultName: string
+  ) => {
+    setLoadingProvider(provider);
+    try {
+      const res = await apiClient.socialLogin({
+        provider,
+        email: defaultEmail,
+        name: defaultName,
+      });
+
+      setLoadingProvider(null);
+      if (res.success && res.data?.user) {
+        showToast(`🎉 Signed in with ${provider}! Welcome ${res.data.user.name}`, 'short');
+        onSocialSuccess(provider, res.data.user.email);
+      } else {
+        showToast(res.message || `⚠️ Failed to sign in with ${provider}`);
+      }
+    } catch (err: any) {
+      setLoadingProvider(null);
+      showToast(err?.message || `⚠️ ${provider} sign-in failed. Check server.`);
+    }
+  };
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -47,28 +77,55 @@ export const SocialLoginScreen: React.FC<SocialLoginScreenProps> = ({
           {/* Google */}
           <TouchableOpacity
             activeOpacity={0.8}
+            disabled={loadingProvider !== null}
             style={[styles.socialBtn, styles.googleBtn]}
-            onPress={() => onSocialSuccess('Google', 'user.google@gmail.com')}>
-            <Ionicons name="logo-google" size={22} color="#EA4335" />
-            <Text style={styles.socialBtnText}>Continue with Google</Text>
+            onPress={() =>
+              handleSocialAuth('Google', 'user.google@gmail.com', 'Google User')
+            }>
+            {loadingProvider === 'Google' ? (
+              <ActivityIndicator size="small" color="#EA4335" style={{ marginRight: 8 }} />
+            ) : (
+              <Ionicons name="logo-google" size={22} color="#EA4335" />
+            )}
+            <Text style={styles.socialBtnText}>
+              {loadingProvider === 'Google' ? 'Connecting Google...' : 'Continue with Google'}
+            </Text>
           </TouchableOpacity>
 
           {/* Apple */}
           <TouchableOpacity
             activeOpacity={0.8}
+            disabled={loadingProvider !== null}
             style={[styles.socialBtn, styles.appleBtn]}
-            onPress={() => onSocialSuccess('Apple', 'user.apple@icloud.com')}>
-            <Ionicons name="logo-apple" size={22} color="#ffffff" />
-            <Text style={[styles.socialBtnText, { color: '#ffffff' }]}>Continue with Apple ID</Text>
+            onPress={() =>
+              handleSocialAuth('Apple', 'user.apple@icloud.com', 'Apple User')
+            }>
+            {loadingProvider === 'Apple' ? (
+              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+            ) : (
+              <Ionicons name="logo-apple" size={22} color="#ffffff" />
+            )}
+            <Text style={[styles.socialBtnText, { color: '#ffffff' }]}>
+              {loadingProvider === 'Apple' ? 'Connecting Apple ID...' : 'Continue with Apple ID'}
+            </Text>
           </TouchableOpacity>
 
           {/* Facebook */}
           <TouchableOpacity
             activeOpacity={0.8}
+            disabled={loadingProvider !== null}
             style={[styles.socialBtn, styles.fbBtn]}
-            onPress={() => onSocialSuccess('Facebook', 'user.facebook@meta.com')}>
-            <Ionicons name="logo-facebook" size={22} color="#1877F2" />
-            <Text style={styles.socialBtnText}>Continue with Facebook</Text>
+            onPress={() =>
+              handleSocialAuth('Facebook', 'user.facebook@meta.com', 'Facebook User')
+            }>
+            {loadingProvider === 'Facebook' ? (
+              <ActivityIndicator size="small" color="#1877F2" style={{ marginRight: 8 }} />
+            ) : (
+              <Ionicons name="logo-facebook" size={22} color="#1877F2" />
+            )}
+            <Text style={styles.socialBtnText}>
+              {loadingProvider === 'Facebook' ? 'Connecting Facebook...' : 'Continue with Facebook'}
+            </Text>
           </TouchableOpacity>
         </View>
 

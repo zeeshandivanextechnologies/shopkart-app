@@ -6,14 +6,16 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../constants/theme';
+import { apiClient } from '../../services/apiClient';
+import { showToast } from '../../utils/toast';
 
 interface OTPVerificationScreenProps {
   destination: string; // phone or email
-  onVerifySuccess: () => void;
+  onVerifySuccess: (verifiedUserEmail?: string) => void;
   onResendOTP: () => void;
   onBack: () => void;
 }
@@ -26,6 +28,7 @@ export const OTPVerificationScreen: React.FC<OTPVerificationScreenProps> = ({
 }) => {
   const [otp, setOtp] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(30);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -35,19 +38,77 @@ export const OTPVerificationScreen: React.FC<OTPVerificationScreenProps> = ({
     return () => clearInterval(timer);
   }, [secondsLeft]);
 
-  const handleVerify = () => {
+  const handleVerify = async () => {
     if (otp.trim().length < 4) {
-      Alert.alert('Invalid OTP', 'Please enter the 4-digit code.');
+      showToast('⚠️ Please enter the 4-digit verification code');
       return;
     }
-    onVerifySuccess();
+
+    // Check if verifying email for password reset
+    const isEmail = destination.includes('@');
+    setLoading(true);
+    if (isEmail) {
+      try {
+        const res = await apiClient.verifyForgotPasswordOtp(destination.trim(), otp.trim());
+        setLoading(false);
+        if (res.success) {
+          showToast('✅ OTP Verified Successfully!', 'short');
+          onVerifySuccess();
+        } else {
+          showToast(res.message || '⚠️ Invalid or expired OTP code', 'long');
+        }
+      } catch (err: any) {
+        setLoading(false);
+        showToast(err?.message || '⚠️ Verification failed');
+      }
+    } else {
+      // Mobile Login OTP verification via backend
+      try {
+        const res = await apiClient.verifyMobileLoginOtp(destination.trim(), otp.trim());
+        setLoading(false);
+        if (res.success) {
+          showToast('🎉 Mobile Login Successful! Welcome', 'short');
+          const realEmail = res.data?.user?.email || destination.trim();
+          onVerifySuccess(realEmail);
+        } else {
+          showToast(res.message || '⚠️ Invalid or expired mobile OTP', 'long');
+        }
+      } catch (err: any) {
+        setLoading(false);
+        showToast(err?.message || '⚠️ Verification failed. Check server.');
+      }
+    }
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (secondsLeft > 0) return;
     setSecondsLeft(30);
-    onResendOTP();
-    Alert.alert('OTP Resent', `A new code has been dispatched to ${destination}.`);
+    const isEmail = destination.includes('@');
+    if (isEmail) {
+      showToast('✉️ Resending OTP to your email...', 'short');
+      try {
+        const res = await apiClient.sendForgotPasswordOtp(destination.trim());
+        if (res.success) {
+          showToast('✉️ New OTP sent to your Gmail!', 'long');
+        } else {
+          showToast(res.message || '⚠️ Failed to resend code');
+        }
+      } catch {
+        showToast('⚠️ Failed to resend OTP');
+      }
+    } else {
+      showToast('✉️ Resending OTP to your mobile...', 'short');
+      try {
+        const res = await apiClient.sendMobileLoginOtp(destination.trim());
+        if (res.success) {
+          showToast(`✉️ Fresh OTP sent to ${destination}!`, 'long');
+        } else {
+          showToast(res.message || '⚠️ Failed to resend mobile OTP');
+        }
+      } catch {
+        showToast('⚠️ Failed to resend mobile OTP');
+      }
+    }
   };
 
   return (
@@ -85,8 +146,17 @@ export const OTPVerificationScreen: React.FC<OTPVerificationScreenProps> = ({
             />
           </View>
 
-          <TouchableOpacity style={styles.verifyBtn} onPress={handleVerify}>
-            <Text style={styles.verifyBtnText}>Verify & Proceed ➔</Text>
+          <TouchableOpacity
+            style={styles.verifyBtn}
+            onPress={handleVerify}
+            disabled={loading}
+            activeOpacity={0.85}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+            ) : null}
+            <Text style={styles.verifyBtnText}>
+              {loading ? 'Verifying OTP...' : 'Verify & Proceed ➔'}
+            </Text>
           </TouchableOpacity>
         </View>
 
