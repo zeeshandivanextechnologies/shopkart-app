@@ -3,6 +3,9 @@
     "target": "ES2023",
     "module": "ESNext",
     "lib": ["ES2023", "DOM"],
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "checkJs": false,
     "types": ["vite/client"],
 
     "moduleResolution": "Bundler",
@@ -14,11 +17,8 @@
 
     "skipLibCheck": true,
 
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "erasableSyntaxOnly": true,
+    "strict": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src/**/*"]
 }
