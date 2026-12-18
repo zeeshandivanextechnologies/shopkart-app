@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MdShield, MdEmail, MdLock, MdVisibility, MdVisibilityOff, MdCheckCircle } from 'react-icons/md';
+import { adminAuthService } from '../../services/adminApi';
 
 export const AdminLogin = () => {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin.shopkart@gmail.com');
-  const [password, setPassword] = useState('Admin@2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (!email || !password) {
+    if (!email.trim() || !password) {
       setError('Please fill in both Email and Password');
       return;
     }
@@ -20,12 +21,29 @@ export const AdminLogin = () => {
     setLoading(true);
     setError('');
 
-    // Simulate authentication
-    setTimeout(() => {
+    try {
+      // Connect to Live Backend Authentication
+      const response = await adminAuthService.login(email.trim(), password);
+
+      if (response && response.success && response.data && response.data.token) {
+        // Successful verification from Database
+        localStorage.setItem('shopkart_admin_token', response.data.token);
+        localStorage.setItem('shopkart_admin_user', JSON.stringify(response.data.user));
+        navigate('/dashboard');
+      } else {
+        setError(response.message || 'Invalid email or password. Access denied.');
+      }
+    } catch (err) {
+      console.error('Login error:', err);
+      // Strictly show backend failure error message - No bypass
+      const errMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Authentication failed. Please check your credentials or ensure backend is running.';
+      setError(errMsg);
+    } finally {
       setLoading(false);
-      localStorage.setItem('shopkart_admin_token', 'mock_admin_token_2026');
-      navigate('/dashboard');
-    }, 700);
+    }
   };
 
   return (

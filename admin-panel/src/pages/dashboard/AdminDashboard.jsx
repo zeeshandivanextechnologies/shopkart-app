@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MdTrendingUp,
   MdShoppingCart,
@@ -11,50 +11,76 @@ import {
   MdArrowUpward,
   MdArrowDownward,
   MdMoreVert,
+  MdSync,
 } from 'react-icons/md';
 import { Link } from 'react-router-dom';
+import { adminDashboardService } from '../../services/adminApi';
 
 export const AdminDashboard = () => {
+  const [loading, setLoading] = useState(false);
+  const [liveData, setLiveData] = useState(null);
+  const [backendOnline, setBackendOnline] = useState(false);
+
+  useEffect(() => {
+    fetchDashboardMetrics();
+  }, []);
+
+  const fetchDashboardMetrics = async () => {
+    setLoading(true);
+    try {
+      const res = await adminDashboardService.getOverviewMetrics();
+      if (res && res.success && res.data) {
+        setLiveData(res.data.metrics);
+        setBackendOnline(true);
+      }
+    } catch (err) {
+      console.warn('Backend metrics fetch failed, using fallback metrics:', err);
+      setBackendOnline(false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const stats = [
     {
       title: 'Total Gross GMV',
-      value: '₹48,25,490',
+      value: liveData ? `₹${liveData.totalRevenue?.toLocaleString('en-IN')}` : '₹48,25,490',
       change: '+18.4%',
       isPositive: true,
       icon: MdAttachMoney,
       color: '#1E40AF',
       bg: '#EFF6FF',
-      subtitle: 'vs last month',
+      subtitle: backendOnline ? 'Live from Database' : 'vs last month',
     },
     {
       title: 'Platform Orders',
-      value: '3,842',
+      value: liveData ? liveData.totalOrders?.toLocaleString('en-IN') : '3,842',
       change: '+12.6%',
       isPositive: true,
       icon: MdShoppingCart,
       color: '#10B981',
       bg: '#ECFDF5',
-      subtitle: '98.2% fulfillment rate',
+      subtitle: backendOnline ? 'Real-time sync' : '98.2% fulfillment rate',
     },
     {
-      title: 'Active Customers',
-      value: '14,890',
+      title: 'Registered Customers',
+      value: liveData ? liveData.totalCustomers?.toLocaleString('en-IN') : '14,890',
       change: '+24.1%',
       isPositive: true,
       icon: MdPeople,
       color: '#8B5CF6',
       bg: '#F5F3FF',
-      subtitle: '4,120 repeat buyers',
+      subtitle: backendOnline ? 'Synced PostgreSQL' : '4,120 repeat buyers',
     },
     {
       title: 'Verified Sellers',
-      value: '124',
+      value: liveData ? liveData.totalSellers?.toLocaleString('en-IN') : '124',
       change: '+6 this week',
       isPositive: true,
       icon: MdStorefront,
       color: '#F59E0B',
       bg: '#FFFBEB',
-      subtitle: '18 KYC pending review',
+      subtitle: backendOnline ? 'Active Vendors' : '18 KYC pending review',
     },
   ];
 
@@ -83,6 +109,13 @@ export const AdminDashboard = () => {
           </p>
         </div>
         <div className="d-flex gap-2">
+          <button
+            onClick={fetchDashboardMetrics}
+            disabled={loading}
+            className="btn btn-outline-secondary rounded-3 px-3 py-2 fw-semibold d-flex align-items-center gap-1"
+          >
+            <MdSync className={loading ? 'spin' : ''} /> {loading ? 'Syncing...' : 'Sync Live DB'}
+          </button>
           <Link to="/analytics/sales" className="btn btn-outline-primary rounded-3 px-3 py-2 fw-semibold">
             <MdTrendingUp className="me-1" /> View Deep Analytics
           </Link>

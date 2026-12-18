@@ -30,6 +30,7 @@ import {
   changeUserPassword,
   deleteUserAccount,
 } from '../controllers/authController.js';
+import adminRoutes from './adminRoutes.js';
 
 const router = Router();
 
@@ -72,5 +73,8 @@ router.get('/auth/profile', getUserProfile);
 router.put('/auth/profile', updateUserProfile);
 router.post('/auth/change-password', changeUserPassword);
 router.post('/auth/delete-account', deleteUserAccount);
+
+// Super Admin Management Routes
+router.use('/admin', adminRoutes);
 
 export default router;
